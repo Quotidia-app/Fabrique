@@ -1,0 +1,172 @@
+# Fabrique de vidéos de LKStudio (Quotidia, Affermi, Complices).
+# Ce dépôt est PUBLIC pour avoir des minutes GitHub illimitées : il ne contient que ce fichier.
+# Le code, les cartes et les réglages restent dans le dépôt PRIVÉ Quotidia-app/cadence (lu avec CADENCE_TOKEN).
+# Chaque passage : au plus 1 vidéo par marque (rythme dans cadence/fabrique/plan.json), rendue ici,
+# mise en ligne dans Quotidia-app/videos, puis ajoutée à la file de Cadence, qui la publie à son passage horaire.
+#
+# Secrets (Settings → Secrets and variables → Actions) : CADENCE_TOKEN (jeton GitHub : contenu de cadence, videos, fabrique),
+# GEMINI_API_KEY (+ GEMINI_API_KEY_2 / _3 facultatives, une par compte Google), GOOGLE_TTS_KEY (voix Google, projet voix-lkstudio).
+name: Fabriquer
+
+on:
+  schedule:
+    - cron: "20 6 * * *"   # ≈ 7 h 20 à Bruxelles (hiver)
+    - cron: "20 10 * * *"  # ≈ 11 h 20
+    - cron: "50 14 * * *"  # ≈ 15 h 50
+    - cron: "20 17 * * *"  # ≈ 18 h 20
+    - cron: "40 20 * * *"  # rattrapage (ne fait rien si le quota du jour est atteint)
+  workflow_dispatch:
+    inputs:
+      marque:
+        description: "Une seule marque (ex. affermi, quotidia), facultatif"
+        required: false
+        default: ""
+      essai:
+        description: "Essai : vidéo fabriquée mais ni publiée ni comptée"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fabrique
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      marques: ${{ steps.p.outputs.marques }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Quotidia-app/cadence
+          token: ${{ secrets.CADENCE_TOKEN }}
+      - id: p
+        env:
+          MARQUE: ${{ inputs.marque }}
+          FORMAT_JSON: "1"
+        run: echo "marques=$(node fabrique/scenariste.mjs a-faire)" >> "$GITHUB_OUTPUT"
+
+  rendre:
+    needs: plan
+    if: needs.plan.outputs.marques != '[]' && needs.plan.outputs.marques != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        marque: ${{ fromJSON(needs.plan.outputs.marques) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Quotidia-app/cadence
+          token: ${{ secrets.CADENCE_TOKEN }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Outils
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-color-emoji ffmpeg > /dev/null
+          pip install -q edge-tts playwright numpy soundfile
+      - name: Script (Gemini)
+        id: script
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+        run: |
+          set -o pipefail
+          node fabrique/scenariste.mjs ecrire "${{ matrix.marque }}" | tee /tmp/script.log
+          echo "slug=$(grep '^SLUG=' /tmp/script.log | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+      - name: Voix (Google, sinon Microsoft)
+        env:
+          GOOGLE_TTS_KEY: ${{ secrets.GOOGLE_TTS_KEY }}
+        run: |
+          m="${{ matrix.marque }}"; slug="${{ steps.script.outputs.slug }}"
+          voix=$(node -e "console.log(require('./fabrique/plan.json').marques['$m'].voix)")
+          vg=$(node -e "console.log(require('./fabrique/plan.json').marques['$m'].voix_google || '')")
+          cd fabrique && python3 voix_google.py "videos/$slug.json" "$voix" "$vg"
+      - name: Vidéo
+        run: |
+          slug="${{ steps.script.outputs.slug }}"
+          cd fabrique
+          python3 voix.py "videos/$slug.json" "voix/$slug"
+          python3 rendu.py "$slug"
+          python3 rendu.py "$slug" --apercu 1.5 8 15
+          mkdir -p /tmp/lot/sortie/$slug /tmp/lot/videos
+          cp "sortie/$slug/$slug.mp4" "sortie/$slug/timeline.json" sortie/$slug/apercu_*.jpg /tmp/lot/sortie/$slug/
+          cp "videos/$slug.json" /tmp/lot/videos/
+          echo "${{ matrix.marque }} $slug $(cat voix/$slug/caracteres.txt)" > /tmp/lot/sortie/$slug/info.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lot-${{ matrix.marque }}
+          path: /tmp/lot
+          retention-days: 7
+
+  publier:
+    needs: [plan, rendre]
+    if: always() && needs.plan.outputs.marques != '[]' && needs.plan.outputs.marques != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Quotidia-app/cadence
+          token: ${{ secrets.CADENCE_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          path: /tmp/lots
+          merge-multiple: true
+      - name: Mise en ligne et file de Cadence
+        env:
+          VIDEOS_TOKEN: ${{ secrets.CADENCE_TOKEN }}
+          ESSAI: ${{ inputs.essai && '1' || '' }}
+        run: |
+          git config user.name "Fabrique"
+          git config user.email "fabrique@users.noreply.github.com"
+          ls /tmp/lots/sortie 2>/dev/null || { echo "Aucune vidéo fabriquée"; exit 1; }
+          : > /tmp/enligne
+          # 1) mise en ligne (lent) : une adresse publique par vidéo
+          for info in /tmp/lots/sortie/*/info.txt; do
+            read -r marque slug car < "$info"
+            if [ -n "$ESSAI" ]; then echo "🧪 Essai : $slug (rien n'est publié)"; continue; fi
+            url=$(node cadence.mjs heberger "/tmp/lots/sortie/$slug/$slug.mp4" "$slug" | grep '^URL=' | cut -d= -f2-)
+            if [ -n "$url" ]; then echo "$marque $slug ${car:-0} $url" >> /tmp/enligne; else echo "::error::Mise en ligne impossible : $slug"; fi
+          done
+          [ -s /tmp/enligne ] || exit 0
+          # 2) ajout à la file de Cadence (rapide, refait sur la dernière version du dépôt si quelqu'un a écrit entre-temps)
+          for k in 1 2 3 4 5; do
+            git fetch -q origin main && git reset -q --hard origin/main
+            faites=""
+            while read -r marque slug car url; do
+              mkdir -p "fabrique/sortie/$slug" && cp /tmp/lots/sortie/$slug/* "fabrique/sortie/$slug/"
+              cp "/tmp/lots/videos/$slug.json" fabrique/videos/
+              VIDEO_URL="$url" PUBLIER_PLUS_TARD=1 node fabrique/scenariste.mjs enfiler "$marque" "$slug"
+              node -e "
+                const fs=require('fs'),f='fabrique/compteur-voix.json',m=new Date().toISOString().slice(0,7);
+                const c=fs.existsSync(f)?JSON.parse(fs.readFileSync(f,'utf8')):{}; c[m]=(c[m]||0)+Number(process.argv[1]||0);
+                fs.writeFileSync(f,JSON.stringify(c,null,2)+'\\n');" "$car"
+              faites="$faites $slug"
+            done < /tmp/enligne
+            git add fabrique/fait.json fabrique/videos fabrique/compteur-voix.json file.json
+            git commit -q -m "Fabrique :$faites"
+            git push -q origin HEAD:main && { echo "✅ Ajoutées à la file :$faites"; exit 0; }
+            sleep $((k * 7))
+          done
+          echo "::error::Impossible d'écrire dans Cadence"; exit 1
+      - uses: actions/upload-artifact@v4
+        if: inputs.essai
+        with:
+          name: essai-videos
+          path: /tmp/lots/sortie
+          retention-days: 7
