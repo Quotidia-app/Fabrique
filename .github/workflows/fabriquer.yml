@@ -181,7 +181,7 @@ jobs:
                 fs.writeFileSync(f,JSON.stringify(c,null,2)+'\\n');" "$car"
               faites="$faites $slug"
             done < /tmp/enligne
-            git add fabrique/fait.json fabrique/videos fabrique/compteur-voix.json file.json
+            git add fabrique/fait.json fabrique/videos fabrique/compteur-voix.json file.json; git add fabrique/decors-manquants.json 2>/dev/null || true
             git add -f fabrique/sortie/*/controle.json 2>/dev/null || true  # rapports du contrôle image ↔ texte (lus par le robot d'analyse)
             git commit -q -m "Fabrique :$faites"
             git push -q origin HEAD:main && { echo "✅ Ajoutées à la file :$faites"; exit 0; }
