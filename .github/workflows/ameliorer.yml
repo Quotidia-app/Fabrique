@@ -1,0 +1,99 @@
+# Amélioration automatique des vidéos, chaque lundi, SANS Claude (accord d'Emmanuel du 13/12/2026) :
+# Gemini (Gemini CLI, clé gratuite GEMINI_API_KEY) lit les consignes fabrique/consignes-gemini.md, le dernier rapport
+# (défauts repérés par le contrôle automatique) et idees-a-coder.md, puis fait 1 ou 2 petites améliorations sûres.
+# Garde-fous : seuls certains fichiers peuvent changer ; vérification du code ; rendu d'images de test (3D, personnages,
+# texte géant) ; si quoi que ce soit échoue, RIEN n'est enregistré (seule une note d'échec dans le journal).
+# Journal : fabrique/rapports/ameliorations-gemini.md (Claude le relit une fois par mois).
+name: Ameliorer
+
+on:
+  schedule:
+    - cron: "7 12 * * 1"   # lundi ≈ 13 h 07 à Bruxelles (hiver)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ameliorer
+  cancel-in-progress: false
+
+jobs:
+  ameliorer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Quotidia-app/cadence
+          token: ${{ secrets.CADENCE_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Outils
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-color-emoji ffmpeg > /dev/null
+          pip install -q playwright numpy soundfile
+          npm install -g -q @google/gemini-cli@0.73.0
+      - name: Gemini améliore
+        id: gemini
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        working-directory: fabrique
+        run: |
+          # modèle « flash » le plus récent disponible avec la clé (les noms changent avec le temps)
+          MODELE=$(node -e "
+            fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':process.env.GEMINI_API_KEY}}).then(r=>r.json()).then(j=>{
+              const n=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace('models/','')).filter(n=>/flash/.test(n)&&!/image|tts|audio|live|embed|lite|exp-/.test(n));
+              const v=x=>parseFloat((x.match(/gemini-(\d+(?:\.\d+)?)/)||[0,0])[1])*10-(/preview/.test(x)?3:0);
+              console.log(n.sort((a,b)=>v(b)-v(a))[0]||'');})")
+          echo "Modèle : ${MODELE:-défaut}"
+          timeout 1500 gemini --yolo ${MODELE:+-m "$MODELE"} -p "$(cat consignes-gemini.md) Date du jour : $(date +%F)." || echo "::warning::Gemini s'est arrêté avec une erreur"
+          cd .. && git status --short
+      - name: Garde-fous
+        id: verif
+        working-directory: fabrique
+        run: |
+          ok=1
+          # 1) seuls les fichiers autorisés
+          autorises='^fabrique/(moteur3d\.html|moteur\.html|scenariste\.mjs|tournoi\.mjs|banque-idees\.json|controle\.mjs|idees-a-coder\.md|rapports/ameliorations-gemini\.md)$'
+          for f in $(cd .. && git status --porcelain | awk '{print $2}'); do
+            if ! echo "$f" | grep -Eq "$autorises"; then echo "::warning::Fichier non autorisé annulé : $f"; (cd .. && git checkout -- "$f" 2>/dev/null || rm -rf "$f"); fi
+          done
+          # 2) code valide
+          for f in scenariste.mjs tournoi.mjs controle.mjs analyser.mjs; do node --check "$f" || ok=0; done
+          for h in moteur.html moteur3d.html; do python3 -c "
+          import sys; s=open('$h').read(); i=s.rindex('<script>')+8; j=s.rindex('</script>'); open('/tmp/m.js','w').write(s[i:j])" && node --check /tmp/m.js || ok=0; done
+          python3 -c "import json; json.load(open('banque-idees.json')); json.load(open('plan.json'))" || ok=0
+          # 3) rendu d'images de test (3D, personnages, texte géant) : chaque image doit exister
+          for t in blocs3d personnages typo; do
+            slug=$(node -e "console.log(require('./tests/timeline-$t.json').slug)"); mkdir -p "sortie/$slug" && cp "tests/timeline-$t.json" "sortie/$slug/timeline.json"
+            timeout 300 python3 rendu.py "$slug" --apercu 2 10 20 30 || ok=0
+            for a in 2.0 10.0 20.0 30.0; do [ -s "sortie/$slug/apercu_$a.jpg" ] || { echo "::warning::image manquante $t $a"; ok=0; }; done
+          done
+          echo "ok=$ok" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: apercus-ameliorations
+          path: fabrique/sortie/*/apercu_*.jpg
+          retention-days: 14
+      - name: Enregistrer
+        env:
+          OK: ${{ steps.verif.outputs.ok }}
+        run: |
+          git config user.name "Fabrique (Gemini)"
+          git config user.email "fabrique@users.noreply.github.com"
+          rm -rf fabrique/sortie
+          if [ "$OK" != "1" ]; then
+            git checkout -- . && git clean -fdq fabrique
+            printf '\n## %s\n\n- Échec : les modifications de Gemini cassaient le code ou les images de test, rien n'"'"'a été enregistré.\n' "$(date +%F)" >> fabrique/rapports/ameliorations-gemini.md
+          fi
+          git add fabrique/moteur3d.html fabrique/moteur.html fabrique/scenariste.mjs fabrique/tournoi.mjs fabrique/banque-idees.json fabrique/controle.mjs fabrique/idees-a-coder.md fabrique/rapports/ameliorations-gemini.md
+          git diff --cached --quiet && { echo "Aucun changement"; exit 0; }
+          git commit -q -m "Amélioration automatique des vidéos (Gemini) $(date +%F)"
+          for k in 1 2 3; do git pull -q --rebase && git push -q && exit 0; sleep 10; done
+          echo "::error::Impossible d'enregistrer dans Cadence"; exit 1
