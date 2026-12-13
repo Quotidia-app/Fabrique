@@ -1,4 +1,4 @@
-# Pépites (décision d'Emmanuel du 13/12/2026) : chaque dimanche soir, sans Claude, on cherche sur YouTube les Shorts
+# Pépites (décision d'Emmanuel du 13/12/2026) : chaque dimanche matin, sans Claude, on cherche sur YouTube les Shorts
 # de nos niches (culture G, foi chrétienne, couple ; FR + EN) qui ont fait au moins ×3 les vues habituelles de leur chaîne.
 # Gemini regarde les meilleurs et résume leur FORMAT → banque-idees.json (formats_prouves, accroches, angles),
 # idees-a-coder.md (lu par « Ameliorer » le lundi) et un rapport fabrique/rapports/pepites-AAAA-MM-JJ.md dans Cadence.
@@ -10,7 +10,7 @@ name: Pepites
 
 on:
   schedule:
-    - cron: "30 21 * * 0"   # dimanche ≈ 22 h 30 à Bruxelles (après la dernière fabrique du jour, avant « Ameliorer » du lundi)
+    - cron: "5 8 * * 0"   # dimanche ≈ 9 h 05 à Bruxelles : juste après la remise à zéro du quota gratuit Gemini (le soir, il est épuisé par la fabrique), avant la fabrique de 11 h 20 ; « Ameliorer » code les formats prouvés le lundi
   workflow_dispatch:
     inputs:
       essai:
