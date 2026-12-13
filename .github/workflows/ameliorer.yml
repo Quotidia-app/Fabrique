@@ -55,9 +55,9 @@ jobs:
           echo "Modèles possibles : $MODELES"
           for MODELE in $MODELES; do
             echo "▶ Essai avec $MODELE"
-            timeout 1500 gemini --yolo -m "$MODELE" -p "$(cat consignes-gemini.md) Date du jour : $(date +%F)." > /tmp/gemini.log 2>&1; code=$?
+            timeout 1500 gemini --yolo -m "$MODELE" -p "$(cat consignes-gemini.md) Date du jour : $(date +%F)." > /tmp/gemini.log 2>&1 || echo "(Gemini terminé avec une erreur)"
             tail -c 3000 /tmp/gemini.log
-            grep -q "exhausted your daily quota\|Quota exceeded\|RESOURCE_EXHAUSTED\|not found" /tmp/gemini.log && { (cd .. && git checkout -q -- fabrique); continue; }
+            if grep -q "exhausted your daily quota\|Quota exceeded\|RESOURCE_EXHAUSTED\|not found" /tmp/gemini.log; then (cd .. && git checkout -q -- fabrique); continue; fi
             break
           done
           cd .. && git status --short
