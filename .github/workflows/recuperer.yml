@@ -1,0 +1,39 @@
+# Copie les vidéos d'un essai (artefact « essai-videos » d'un passage de Fabriquer) dans la branche « essais »
+# du dépôt privé Cadence, pour pouvoir les télécharger par l'API GitHub (les liens d'artefacts changent de serveur).
+name: Recuperer essai
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Numéro du passage Fabriquer (essai)"
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  copier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: essai-videos
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: essai
+      - name: Branche « essais » de Cadence
+        env:
+          TOKEN: ${{ secrets.CADENCE_TOKEN }}
+        run: |
+          mkdir dep && cd dep && git init -q && git checkout -q -b essais
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/Quotidia-app/cadence.git"
+          git fetch -q --depth 1 origin essais 2>/dev/null && git reset -q --soft FETCH_HEAD || true
+          mkdir -p "${{ inputs.run_id }}"
+          find ../essai -name "*.mp4" ! -name "*-tiktok.mp4" -exec cp {} "${{ inputs.run_id }}/" \;
+          find ../essai -name "timeline.json" -exec sh -c 'cp "$1" "'"${{ inputs.run_id }}"'/$(basename $(dirname "$1")).json"' _ {} \;
+          git config user.name Fabrique; git config user.email fabrique@users.noreply.github.com
+          git add -A && git commit -q -m "Essai ${{ inputs.run_id }}" && git push -q origin essais
+          ls -la "${{ inputs.run_id }}"
