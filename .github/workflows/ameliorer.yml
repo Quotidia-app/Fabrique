@@ -51,13 +51,13 @@ jobs:
             fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':process.env.GEMINI_API_KEY}}).then(r=>r.json()).then(j=>{
               const n=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace('models/','')).filter(n=>/flash/.test(n)&&!/image|tts|audio|live|embed|exp-/.test(n));
               const v=x=>parseFloat((x.match(/gemini-(\d+(?:\.\d+)?)/)||[0,0])[1])*10-(/preview/.test(x)?3:0)-(/lite/.test(x)?50:0);
-              console.log(n.sort((a,b)=>v(b)-v(a)).slice(0,6).join(' '));})")
+              console.log(n.sort((a,b)=>v(b)-v(a)).slice(0,9).join(' '));})")
           echo "Modèles possibles : $MODELES"
           for MODELE in $MODELES; do
             echo "▶ Essai avec $MODELE"
-            timeout 1500 gemini --yolo -m "$MODELE" -p "$(cat consignes-gemini.md) Date du jour : $(date +%F)." > /tmp/gemini.log 2>&1 || echo "(Gemini terminé avec une erreur)"
+            GEMINI_MODEL="$MODELE" timeout 1500 gemini --yolo -m "$MODELE" -p "$(cat consignes-gemini.md) Date du jour : $(date +%F)." > /tmp/gemini.log 2>&1 || echo "(Gemini terminé avec une erreur)"
             tail -c 3000 /tmp/gemini.log
-            if grep -q "exhausted your daily quota\|Quota exceeded\|RESOURCE_EXHAUSTED\|not found" /tmp/gemini.log; then (cd .. && git checkout -q -- fabrique); continue; fi
+            if grep -q "exhausted your daily quota\|Quota exceeded\|RESOURCE_EXHAUSTED\|not found\|no longer available" /tmp/gemini.log; then (cd .. && git checkout -q -- fabrique); continue; fi
             break
           done
           cd .. && git status --short
