@@ -112,7 +112,7 @@ jobs:
           # Contrôle image ↔ texte (blocs3d) : une image par phrase, Gemini vérifie et corrige la mise en scène (2 tours au plus)
           if node -e "process.exit(require('./sortie/$slug/timeline.json').univers==='blocs3d'?0:1)"; then
             for tour in 1 2; do
-              T=$(node -e "const v=require('./sortie/$slug/timeline.json');console.log(v.lignes.filter(l=>l.scene!=='quotidia').map(l=>(l.debut+l.duree*0.6).toFixed(2)).join(' '))")
+              T=$(node -e "const v=require('./sortie/$slug/timeline.json');console.log(v.lignes.filter(l=>l.scene!=='quotidia').map(l=>(l.debut+l.duree*0.3).toFixed(2)).join(' '))")
               python3 rendu.py "$slug" --apercu $T > /dev/null 2>&1 || break
               node controle.mjs "$slug" | tee /tmp/controle.log || break
               grep -q " 0 corrigée" /tmp/controle.log && break
