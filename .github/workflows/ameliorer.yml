@@ -45,14 +45,21 @@ jobs:
           GEMINI_CLI_TRUST_WORKSPACE: "true"
         working-directory: fabrique
         run: |
-          # modèle « flash » le plus récent disponible avec la clé (les noms changent avec le temps)
-          MODELE=$(node -e "
+          # Quota gratuit : ~20 requêtes/jour PAR MODÈLE (constaté le 13/12/2026) et la fabrique utilise déjà le plus récent.
+          # On essaie donc les modèles « flash » du plus récent au plus ancien (lite en dernier) jusqu'à en trouver un avec du quota.
+          MODELES=$(node -e "
             fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':process.env.GEMINI_API_KEY}}).then(r=>r.json()).then(j=>{
-              const n=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace('models/','')).filter(n=>/flash/.test(n)&&!/image|tts|audio|live|embed|lite|exp-/.test(n));
-              const v=x=>parseFloat((x.match(/gemini-(\d+(?:\.\d+)?)/)||[0,0])[1])*10-(/preview/.test(x)?3:0);
-              console.log(n.sort((a,b)=>v(b)-v(a))[0]||'');})")
-          echo "Modèle : ${MODELE:-défaut}"
-          timeout 1500 gemini --yolo ${MODELE:+-m "$MODELE"} -p "$(cat consignes-gemini.md) Date du jour : $(date +%F)." || echo "::warning::Gemini s'est arrêté avec une erreur"
+              const n=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace('models/','')).filter(n=>/flash/.test(n)&&!/image|tts|audio|live|embed|exp-/.test(n));
+              const v=x=>parseFloat((x.match(/gemini-(\d+(?:\.\d+)?)/)||[0,0])[1])*10-(/preview/.test(x)?3:0)-(/lite/.test(x)?50:0);
+              console.log(n.sort((a,b)=>v(b)-v(a)).slice(0,6).join(' '));})")
+          echo "Modèles possibles : $MODELES"
+          for MODELE in $MODELES; do
+            echo "▶ Essai avec $MODELE"
+            timeout 1500 gemini --yolo -m "$MODELE" -p "$(cat consignes-gemini.md) Date du jour : $(date +%F)." > /tmp/gemini.log 2>&1; code=$?
+            tail -c 3000 /tmp/gemini.log
+            grep -q "exhausted your daily quota\|Quota exceeded\|RESOURCE_EXHAUSTED\|not found" /tmp/gemini.log && { (cd .. && git checkout -q -- fabrique); continue; }
+            break
+          done
           cd .. && git status --short
       - name: Garde-fous
         id: verif
