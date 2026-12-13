@@ -103,6 +103,7 @@ jobs:
         run: |
           slug="${{ steps.script.outputs.slug }}"
           cd fabrique
+          python3 images.py "videos/$slug.json" || echo "⚠️ images indisponibles (univers typo à la place)"
           python3 voix.py "videos/$slug.json" "voix/$slug"
           python3 rendu.py "$slug"
           python3 rendu.py "$slug" --apercu 1.5 8 15
