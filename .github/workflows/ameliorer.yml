@@ -42,6 +42,7 @@ jobs:
         id: gemini
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_CLI_TRUST_WORKSPACE: "true"
         working-directory: fabrique
         run: |
           # modèle « flash » le plus récent disponible avec la clé (les noms changent avec le temps)
