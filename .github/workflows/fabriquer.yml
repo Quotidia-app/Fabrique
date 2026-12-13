@@ -181,6 +181,7 @@ jobs:
               faites="$faites $slug"
             done < /tmp/enligne
             git add fabrique/fait.json fabrique/videos fabrique/compteur-voix.json file.json
+            git add -f fabrique/sortie/*/controle.json 2>/dev/null || true  # rapports du contrôle image ↔ texte (lus par le robot d'analyse)
             git commit -q -m "Fabrique :$faites"
             git push -q origin HEAD:main && { echo "✅ Ajoutées à la file :$faites"; exit 0; }
             sleep $((k * 7))
