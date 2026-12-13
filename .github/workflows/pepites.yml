@@ -1,0 +1,61 @@
+# Pépites (décision d'Emmanuel du 13/12/2026) : chaque dimanche soir, sans Claude, on cherche sur YouTube les Shorts
+# de nos niches (culture G, foi chrétienne, couple ; FR + EN) qui ont fait au moins ×3 les vues habituelles de leur chaîne.
+# Gemini regarde les meilleurs et résume leur FORMAT → banque-idees.json (formats_prouves, accroches, angles),
+# idees-a-coder.md (lu par « Ameliorer » le lundi) et un rapport fabrique/rapports/pepites-AAAA-MM-JJ.md dans Cadence.
+# Le tournoi teste ensuite « inspiration = pepite » contre « aucune ». Code : cadence/fabrique/pepites.mjs.
+#
+# Secrets : CADENCE_TOKEN, GEMINI_API_KEY (+ _2, _3), et YOUTUBE_API_KEY — sinon GOOGLE_TTS_KEY si l'API
+# « YouTube Data API v3 » est activée dans le projet Google Cloud voix-lkstudio (gratuit : 10 000 unités/jour, ~3 000 utilisées).
+name: Pepites
+
+on:
+  schedule:
+    - cron: "30 21 * * 0"   # dimanche ≈ 22 h 30 à Bruxelles (après la dernière fabrique du jour, avant « Ameliorer » du lundi)
+  workflow_dispatch:
+    inputs:
+      essai:
+        description: "Essai : rapport seulement, la banque d'idées n'est pas modifiée"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pepites
+  cancel-in-progress: false
+
+jobs:
+  pepites:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Quotidia-app/cadence
+          token: ${{ secrets.CADENCE_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Chercher les pépites
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          GOOGLE_TTS_KEY: ${{ secrets.GOOGLE_TTS_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+          ESSAI: ${{ inputs.essai && '1' || '' }}
+        run: node fabrique/pepites.mjs
+      - name: Enregistrer dans Cadence
+        if: always()
+        run: |
+          git config user.name "Fabrique (pépites)"
+          git config user.email "fabrique@users.noreply.github.com"
+          git add fabrique/rapports/pepites-*.md 2>/dev/null || true
+          if [ -z "${{ inputs.essai && '1' || '' }}" ]; then
+            for f in fabrique/banque-idees.json fabrique/idees-a-coder.md fabrique/pepites.json; do [ -f "$f" ] && git add "$f"; done
+          fi
+          git diff --cached --quiet && { echo "Rien à enregistrer"; exit 0; }
+          git commit -q -m "Pépites : $(date +%F)"
+          for k in 1 2 3; do git pull -q --rebase && git push -q && exit 0; sleep 10; done
+          echo "::error::Impossible d'enregistrer dans Cadence"; exit 1
