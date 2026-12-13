@@ -25,6 +25,10 @@ on:
         description: "Essai : vidéo fabriquée mais ni publiée ni comptée"
         type: boolean
         default: false
+      forcer:
+        description: "Essai : réglages du tournoi imposés, ex. « VOIX=Sulafat MUSIQUE=aucune BRUITAGES=aucun » (facultatif)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -81,8 +85,10 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
           GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+          FORCER: ${{ inputs.forcer }}
         run: |
           set -o pipefail
+          for kv in $FORCER; do case "$kv" in *=*) export "FORCER_${kv%%=*}=${kv#*=}";; esac; done
           node fabrique/scenariste.mjs ecrire "${{ matrix.marque }}" | tee /tmp/script.log
           echo "slug=$(grep '^SLUG=' /tmp/script.log | cut -d= -f2)" >> "$GITHUB_OUTPUT"
       - name: Voix (Google, sinon Microsoft)
