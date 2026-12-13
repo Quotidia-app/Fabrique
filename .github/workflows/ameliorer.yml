@@ -8,7 +8,7 @@ name: Ameliorer
 
 on:
   schedule:
-    - cron: "7 12 * * 1"   # lundi ≈ 13 h 07 à Bruxelles (hiver)
+    - cron: "10 8 * * 1"   # lundi ≈ 9 h 10 à Bruxelles : juste après la remise à zéro du quota gratuit Gemini (minuit en Californie), avant la fabrique de 11 h 20
   workflow_dispatch:
 
 permissions:
