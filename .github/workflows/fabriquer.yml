@@ -34,7 +34,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: fabrique
+  # un groupe par marque lancée à la main (sinon les essais de plusieurs tâches s'annulent entre eux : GitHub ne garde qu'un passage en attente par groupe)
+  group: fabrique-${{ inputs.marque || 'planning' }}
   cancel-in-progress: false
 
 jobs:
