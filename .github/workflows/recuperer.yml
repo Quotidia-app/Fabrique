@@ -36,5 +36,5 @@ jobs:
           find ../essai -name "controle*.json" -exec sh -c 'cp "$1" "'"${{ inputs.run_id }}"'/$(basename $(dirname "$1"))-$(basename "$1")"' _ {} \;
           find ../essai -name "timeline.json" -exec sh -c 'cp "$1" "'"${{ inputs.run_id }}"'/$(basename $(dirname "$1")).json"' _ {} \;
           git config user.name Fabrique; git config user.email fabrique@users.noreply.github.com
-          git add -A && git commit -q -m "Essai ${{ inputs.run_id }}" && git push -q origin essais
+          git add "${{ inputs.run_id }}" && git commit -q -m "Essai ${{ inputs.run_id }}" && git push -q origin essais
           ls -la "${{ inputs.run_id }}"
