@@ -1,0 +1,55 @@
+# Échantillons de voix Google Chirp 3 HD (lancé à la main) : le même texte lu par plusieurs voix → MP3 téléchargeables.
+# Sert à choisir les voix candidates du « tournoi » (la meilleure gagne ensuite sur les chiffres). ~300 caractères par voix.
+name: Echantillons
+
+on:
+  workflow_dispatch:
+    inputs:
+      langue:
+        description: "fr-FR ou en-US"
+        default: "fr-FR"
+      voix:
+        description: "Noms des voix séparés par des espaces"
+        default: "Aoede Kore Sulafat Vindemiatrix Achernar Laomedeia Zephyr Algieba Puck Charon"
+      texte:
+        description: "Texte lu (≈ 20 s)"
+        default: "Savais-tu que ton cœur bat environ cent mille fois par jour ? Sans que tu y penses, il envoie ton sang dans tout ton corps, du matin au soir, même quand tu dors. Prends une seconde pour l'écouter… C'est un petit miracle qui ne s'arrête jamais."
+
+permissions:
+  contents: read
+
+jobs:
+  voix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Liste officielle et échantillons
+        env:
+          CLE: ${{ secrets.GOOGLE_TTS_KEY }}
+          LANGUE: ${{ inputs.langue }}
+          VOIX: ${{ inputs.voix }}
+          TEXTE: ${{ inputs.texte }}
+        run: |
+          mkdir -p ech
+          python3 - <<'PY'
+          import os, json, base64, urllib.request
+          cle, lg, texte = os.environ['CLE'], os.environ['LANGUE'], os.environ['TEXTE']
+          r = json.load(urllib.request.urlopen(f'https://texttospeech.googleapis.com/v1/voices?languageCode={lg}&key={cle}'))
+          dispo = sorted(v['name'] for v in r.get('voices', []) if 'Chirp3-HD' in v['name'])
+          open('ech/voix-disponibles.txt', 'w').write('\n'.join(dispo) + '\n')
+          print(len(dispo), 'voix Chirp 3 HD', lg)
+          total = 0
+          for nom in os.environ['VOIX'].split():
+              n = f'{lg}-Chirp3-HD-{nom}'
+              if n not in dispo: print('absente :', n); continue
+              corps = json.dumps({'input': {'text': texte}, 'voice': {'languageCode': lg, 'name': n}, 'audioConfig': {'audioEncoding': 'MP3'}}).encode()
+              q = urllib.request.Request(f'https://texttospeech.googleapis.com/v1/text:synthesize?key={cle}', corps, {'Content-Type': 'application/json'})
+              open(f'ech/{n}.mp3', 'wb').write(base64.b64decode(json.load(urllib.request.urlopen(q))['audioContent']))
+              total += len(texte); print('ok', n)
+          open('ech/caracteres.txt', 'w').write(str(total))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: echantillons-${{ inputs.langue }}
+          path: ech
+          retention-days: 7
