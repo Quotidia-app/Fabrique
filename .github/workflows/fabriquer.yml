@@ -92,7 +92,19 @@ jobs:
           for kv in $FORCER; do case "$kv" in CARTE=*) export "CARTE=${kv#*=}";; *=*) export "FORCER_${kv%%=*}=${kv#*=}";; esac; done
           node fabrique/scenariste.mjs ecrire "${{ matrix.marque }}" | tee /tmp/script.log
           echo "slug=$(grep '^SLUG=' /tmp/script.log | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+          echo "support=$(grep '^SUPPORT=' /tmp/script.log | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+      # Carrousel photo (tournoi → support = carrousel, 16/12/2026) : images fixes au lieu d'une vidéo, ni voix ni musique
+      - name: Carrousel photo
+        if: steps.script.outputs.support == 'carrousel'
+        run: |
+          slug="${{ steps.script.outputs.slug }}"
+          cd fabrique && python3 carrousel.py "videos/$slug.json"
+          mkdir -p /tmp/lot/sortie/$slug /tmp/lot/videos
+          cp sortie/$slug/*.jpg /tmp/lot/sortie/$slug/
+          cp "videos/$slug.json" /tmp/lot/videos/
+          echo "${{ matrix.marque }} $slug 0 carrousel" > /tmp/lot/sortie/$slug/info.txt
       - name: Voix (Google, sinon Microsoft)
+        if: steps.script.outputs.support != 'carrousel'
         env:
           GOOGLE_TTS_KEY: ${{ secrets.GOOGLE_TTS_KEY }}
         run: |
@@ -101,6 +113,7 @@ jobs:
           vg=$(node -e "console.log(require('./fabrique/plan.json').marques['$m'].voix_google || '')")
           cd fabrique && python3 voix_google.py "videos/$slug.json" "$voix" "$vg"
       - name: Vidéo
+        if: steps.script.outputs.support != 'carrousel'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
@@ -161,9 +174,13 @@ jobs:
           : > /tmp/enligne
           # 1) mise en ligne (lent) : une adresse publique par vidéo
           for info in /tmp/lots/sortie/*/info.txt; do
-            read -r marque slug car < "$info"
+            read -r marque slug car support < "$info"
             if [ -n "$ESSAI" ]; then echo "🧪 Essai : $slug (rien n'est publié)"; continue; fi
-            url=$(node cadence.mjs heberger "/tmp/lots/sortie/$slug/$slug.mp4" "$slug" | grep '^URL=' | cut -d= -f2-)
+            if [ "$support" = "carrousel" ]; then
+              url=$(node cadence.mjs heberger-images "/tmp/lots/sortie/$slug" "$slug" | grep '^URLS=' | cut -d= -f2-)
+            else
+              url=$(node cadence.mjs heberger "/tmp/lots/sortie/$slug/$slug.mp4" "$slug" | grep '^URL=' | cut -d= -f2-)
+            fi
             if [ -n "$url" ]; then echo "$marque $slug ${car:-0} $url" >> /tmp/enligne; else echo "::error::Mise en ligne impossible : $slug"; fi
           done
           [ -s /tmp/enligne ] || exit 0
@@ -174,7 +191,8 @@ jobs:
             while read -r marque slug car url; do
               mkdir -p "fabrique/sortie/$slug" && cp /tmp/lots/sortie/$slug/* "fabrique/sortie/$slug/"
               cp "/tmp/lots/videos/$slug.json" fabrique/videos/
-              VIDEO_URL="$url" PUBLIER_PLUS_TARD=1 node fabrique/scenariste.mjs enfiler "$marque" "$slug"
+              case "$url" in *,*) export IMAGES_URLS="$url" VIDEO_URL="";; *) export VIDEO_URL="$url" IMAGES_URLS="";; esac
+              PUBLIER_PLUS_TARD=1 node fabrique/scenariste.mjs enfiler "$marque" "$slug"
               node -e "
                 const fs=require('fs'),f='fabrique/compteur-voix.json',m=new Date().toISOString().slice(0,7);
                 const c=fs.existsSync(f)?JSON.parse(fs.readFileSync(f,'utf8')):{}; c[m]=(c[m]||0)+Number(process.argv[1]||0);
