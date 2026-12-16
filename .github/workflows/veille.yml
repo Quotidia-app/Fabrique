@@ -1,0 +1,40 @@
+# Veille d'idées, chaque dimanche après-midi, SANS Claude (demande d'Emmanuel du 16/12/2026 : ne plus devoir penser lui-même aux idées).
+# Gemini + recherche Google compare ce que font les robots avec ce qui existe et marche en ce moment ;
+# les réglages déjà codés entrent tout de suite au tournoi, le reste va dans fabrique/veille-idees.md et idees-a-coder.md
+# (lus par « Ameliorer » le lundi et par la tâche Claude du 14 de chaque mois).
+name: Veille
+
+on:
+  schedule:
+    - cron: "0 15 * * 0"   # dimanche ≈ 16 h à Bruxelles
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  veille:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Quotidia-app/cadence
+          token: ${{ secrets.CADENCE_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Veille (Gemini + Google)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+        run: node fabrique/veille.mjs
+      - name: Enregistrer
+        run: |
+          git config user.name "Veille"; git config user.email "veille@users.noreply.github.com"
+          git add fabrique/veille-idees.md fabrique/idees-a-coder.md fabrique/plan.json
+          git diff --cached --quiet && exit 0
+          git commit -q -m "Veille d'idées du $(date +%F)"
+          for k in 1 2 3 4 5; do git pull -q --rebase && git push -q && exit 0; sleep $((k * 5)); done
+          exit 1
