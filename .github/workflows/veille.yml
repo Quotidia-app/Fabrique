@@ -1,4 +1,4 @@
-# Veille d'idées, chaque dimanche après-midi, SANS Claude (demande d'Emmanuel du 16/12/2026 : ne plus devoir penser lui-même aux idées).
+# Veille d'idées, chaque lundi matin, SANS Claude (demande d'Emmanuel du 16/12/2026 : ne plus devoir penser lui-même aux idées).
 # Gemini + recherche Google compare ce que font les robots avec ce qui existe et marche en ce moment ;
 # les réglages déjà codés entrent tout de suite au tournoi, le reste va dans fabrique/veille-idees.md et idees-a-coder.md
 # (lus par « Ameliorer » le lundi et par la tâche Claude du 14 de chaque mois).
@@ -6,7 +6,7 @@ name: Veille
 
 on:
   schedule:
-    - cron: "0 15 * * 0"   # dimanche ≈ 16 h à Bruxelles
+    - cron: "2 8 * * 1"   # lundi ≈ 9 h 02 à Bruxelles : quota Gemini tout neuf (remis à zéro à 9 h), juste avant « Ameliorer » (9 h 10) qui lit ses idées
   workflow_dispatch:
 
 permissions:
