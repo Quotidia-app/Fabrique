@@ -101,7 +101,7 @@ jobs:
         run: |
           slug="${{ steps.script.outputs.slug }}"
           cd fabrique
-          timeout 300 python3 images.py "videos/$slug.json" || echo "⚠️ images indisponibles : fond uni"
+          timeout 300 python3 -u images.py "videos/$slug.json" || echo "⚠️ images indisponibles : fond uni"
           python3 carrousel.py "videos/$slug.json"
           mkdir -p /tmp/lot/sortie/$slug /tmp/lot/videos
           cp sortie/$slug/*.jpg /tmp/lot/sortie/$slug/
