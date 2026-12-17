@@ -186,6 +186,11 @@ jobs:
               url=$(node cadence.mjs heberger "/tmp/lots/sortie/$slug/$slug.mp4" "$slug" | grep '^URL=' | cut -d= -f2-)
             fi
             if [ -n "$url" ]; then echo "$marque $slug ${car:-0} $url" >> /tmp/enligne; else echo "::error::Mise en ligne impossible : $slug"; fi
+            # Vidéo gardée pour la carte dans l'appli (sans la fin publicitaire, compressée ; marques de config.json → archive)
+            if [ "$support" != "carrousel" ] && [ -n "$url" ]; then
+              command -v ffmpeg > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; }
+              node cadence.mjs archiver-carte "/tmp/lots/sortie/$slug" "$slug" "/tmp/lots/videos/$slug.json" || echo "::warning::Vidéo de carte pas gardée : $slug"
+            fi
           done
           [ -s /tmp/enligne ] || exit 0
           # 2) ajout à la file de Cadence (rapide, refait sur la dernière version du dépôt si quelqu'un a écrit entre-temps)
