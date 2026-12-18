@@ -93,7 +93,8 @@ jobs:
           node fabrique/scenariste.mjs ecrire "${{ matrix.marque }}" | tee /tmp/script.log
           echo "slug=$(grep '^SLUG=' /tmp/script.log | cut -d= -f2)" >> "$GITHUB_OUTPUT"
           echo "support=$(grep '^SUPPORT=' /tmp/script.log | cut -d= -f2)" >> "$GITHUB_OUTPUT"
-      # Carrousel photo (tournoi → support = carrousel, 16/12/2026) : images fixes au lieu d'une vidéo, ni voix ni musique
+      # Carrousel photo (tournoi → support = carrousel, 16/12/2026) : images fixes au lieu d'une vidéo, sans voix.
+      # + diaporama en musique pour TikTok (19/12/2026) : un post « Photo » envoyé par robot part sans aucun son sur TikTok.
       - name: Carrousel photo
         if: steps.script.outputs.support == 'carrousel'
         env:
@@ -103,8 +104,10 @@ jobs:
           cd fabrique
           timeout 300 python3 -u images.py "videos/$slug.json" || echo "⚠️ images indisponibles : fond uni"
           python3 carrousel.py "videos/$slug.json"
+          python3 diaporama.py "videos/$slug.json" || echo "::warning::Diaporama en musique pas fabriqué : pas de TikTok pour $slug"
           mkdir -p /tmp/lot/sortie/$slug /tmp/lot/videos
           cp sortie/$slug/*.jpg /tmp/lot/sortie/$slug/
+          [ -f "sortie/$slug/$slug.mp4" ] && cp "sortie/$slug/$slug.mp4" /tmp/lot/sortie/$slug/
           cp "videos/$slug.json" /tmp/lot/videos/
           echo "${{ matrix.marque }} $slug 0 carrousel" > /tmp/lot/sortie/$slug/info.txt
       - name: Voix (Google, sinon Microsoft)
@@ -180,12 +183,15 @@ jobs:
           for info in /tmp/lots/sortie/*/info.txt; do
             read -r marque slug car support < "$info"
             if [ -n "$ESSAI" ]; then echo "🧪 Essai : $slug (rien n'est publié)"; continue; fi
+            diapo=""
             if [ "$support" = "carrousel" ]; then
               url=$(node cadence.mjs heberger-images "/tmp/lots/sortie/$slug" "$slug" | grep '^URLS=' | cut -d= -f2-)
+              # diaporama en musique du carrousel (pour TikTok)
+              [ -f "/tmp/lots/sortie/$slug/$slug.mp4" ] && diapo=$(node cadence.mjs heberger "/tmp/lots/sortie/$slug/$slug.mp4" "$slug" | grep '^URL=' | cut -d= -f2-)
             else
               url=$(node cadence.mjs heberger "/tmp/lots/sortie/$slug/$slug.mp4" "$slug" | grep '^URL=' | cut -d= -f2-)
             fi
-            if [ -n "$url" ]; then echo "$marque $slug ${car:-0} $url" >> /tmp/enligne; else echo "::error::Mise en ligne impossible : $slug"; fi
+            if [ -n "$url" ]; then echo "$marque $slug ${car:-0} $url $diapo" >> /tmp/enligne; else echo "::error::Mise en ligne impossible : $slug"; fi
             # Vidéo gardée pour la carte dans l'appli (sans la fin publicitaire, compressée ; marques de config.json → archive)
             if [ "$support" != "carrousel" ] && [ -n "$url" ]; then
               command -v ffmpeg > /dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null; }
@@ -197,10 +203,10 @@ jobs:
           for k in 1 2 3 4 5; do
             git fetch -q origin main && git reset -q --hard origin/main
             faites=""
-            while read -r marque slug car url; do
+            while read -r marque slug car url diapo; do
               mkdir -p "fabrique/sortie/$slug" && cp /tmp/lots/sortie/$slug/* "fabrique/sortie/$slug/"
               cp "/tmp/lots/videos/$slug.json" fabrique/videos/
-              case "$url" in *,*) export IMAGES_URLS="$url" VIDEO_URL="";; *) export VIDEO_URL="$url" IMAGES_URLS="";; esac
+              case "$url" in *,*) export IMAGES_URLS="$url" VIDEO_URL="" DIAPO_URL="$diapo";; *) export VIDEO_URL="$url" IMAGES_URLS="" DIAPO_URL="";; esac
               PUBLIER_PLUS_TARD=1 node fabrique/scenariste.mjs enfiler "$marque" "$slug"
               node -e "
                 const fs=require('fs'),f='fabrique/compteur-voix.json',m=new Date().toISOString().slice(0,7);
