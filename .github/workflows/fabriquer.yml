@@ -99,6 +99,7 @@ jobs:
         if: steps.script.outputs.support == 'carrousel'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_TTS_KEY: ${{ secrets.GOOGLE_TTS_KEY }}  # voix du diaporama (réglage voix_diaporama = avec, 20/12/2026)
         run: |
           slug="${{ steps.script.outputs.slug }}"
           cd fabrique
@@ -109,7 +110,7 @@ jobs:
           cp sortie/$slug/*.jpg /tmp/lot/sortie/$slug/
           [ -f "sortie/$slug/$slug.mp4" ] && cp "sortie/$slug/$slug.mp4" /tmp/lot/sortie/$slug/
           cp "videos/$slug.json" /tmp/lot/videos/
-          echo "${{ matrix.marque }} $slug 0 carrousel" > /tmp/lot/sortie/$slug/info.txt
+          echo "${{ matrix.marque }} $slug $(cat sortie/$slug/caracteres.txt 2>/dev/null || echo 0) carrousel" > /tmp/lot/sortie/$slug/info.txt
       - name: Voix (Google, sinon Microsoft)
         if: steps.script.outputs.support != 'carrousel'
         env:
