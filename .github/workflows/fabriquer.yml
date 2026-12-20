@@ -94,7 +94,7 @@ jobs:
           echo "slug=$(grep '^SLUG=' /tmp/script.log | cut -d= -f2)" >> "$GITHUB_OUTPUT"
           echo "support=$(grep '^SUPPORT=' /tmp/script.log | cut -d= -f2)" >> "$GITHUB_OUTPUT"
       # Carrousel photo (tournoi → support = carrousel, 16/12/2026) : images fixes au lieu d'une vidéo, sans voix.
-      # Diaporama en musique (vidéo) retiré le 20/12/2026 à la demande d'Emmanuel : il veut un vrai carrousel photo, pas une vidéo.
+      # + diaporama en musique pour TikTok (19/12/2026) : un post « Photo » envoyé par robot part sans aucun son sur TikTok.
       - name: Carrousel photo
         if: steps.script.outputs.support == 'carrousel'
         env:
@@ -104,6 +104,7 @@ jobs:
           cd fabrique
           timeout 300 python3 -u images.py "videos/$slug.json" || echo "⚠️ images indisponibles : fond uni"
           python3 carrousel.py "videos/$slug.json"
+          python3 diaporama.py "videos/$slug.json" || echo "::warning::Diaporama en musique pas fabriqué : pas de TikTok pour $slug"
           mkdir -p /tmp/lot/sortie/$slug /tmp/lot/videos
           cp sortie/$slug/*.jpg /tmp/lot/sortie/$slug/
           [ -f "sortie/$slug/$slug.mp4" ] && cp "sortie/$slug/$slug.mp4" /tmp/lot/sortie/$slug/
