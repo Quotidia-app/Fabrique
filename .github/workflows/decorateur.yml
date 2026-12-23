@@ -4,7 +4,9 @@
 name: Decorateur
 on:
   schedule:
-    - cron: "40 8 5 * *"   # le 5 du mois ≈ 9 h 40 à Bruxelles, quota Gemini tout neuf ; marque selon le mois
+    # ≈ 9 h 20 à Bruxelles, quota Gemini tout neuf. Une scène par mois : si le 1er jour échoue, les suivants réessaient, sinon ils s'arrêtent.
+    - cron: "20 8 5-8 * *"
+    - cron: "20 8 24-27 12 *"
   workflow_dispatch:
     inputs:
       marque: {description: "Marque", type: choice, options: [quotidia, affermi, complices], default: quotidia}
@@ -25,9 +27,8 @@ jobs:
       - run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq libegl1 libgl1 libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libice6 > /dev/null
           pip install -q bpy==5.3.1
-          npm install -g -q @google/gemini-cli@0.73.0
       - id: d
-        env: {GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}", GEMINI_CLI_TRUST_WORKSPACE: "true", MARQUE: "${{ inputs.marque }}"}
+        env: {GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}", GEMINI_API_KEY_2: "${{ secrets.GEMINI_API_KEY_2 }}", GEMINI_API_KEY_3: "${{ secrets.GEMINI_API_KEY_3 }}", MARQUE: "${{ inputs.marque }}", MANUEL: "${{ inputs.marque }}"}
         run: |
           MODELES=$(node -e "
             fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':process.env.GEMINI_API_KEY}}).then(r=>r.json()).then(j=>{
@@ -35,14 +36,16 @@ jobs:
               const v=x=>parseFloat((x.match(/gemini-(\d+(?:\.\d+)?)/)||[0,0])[1])*10-(/preview/.test(x)?3:0)-(/lite/.test(x)?50:0);
               console.log(n.sort((a,b)=>v(b)-v(a)).slice(0,8).join(' '));})")
           export MODELES
-          M=(complices quotidia affermi); python3 -u fabrique/studio/decorateur.py "${MARQUE:-${M[$((10#$(date +%m) % 3))]}}"
+          M=(quotidia affermi complices); python3 -u fabrique/studio/decorateur.py "${MARQUE:-${M[$((10#$(date +%m) % 3))]}}"
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: decorateur, path: "fabrique/studio/apercus/*.png\nfabrique/studio/nouvelle-scene.txt", retention-days: 14, if-no-files-found: ignore}
       - uses: actions/upload-artifact@v4
+        if: steps.d.outputs.scene != ''
         with: {name: scene, path: "fabrique/studio/scenes/${{ steps.d.outputs.scene }}.*", retention-days: 14}
   enregistrer:
     needs: inventer
+    if: needs.inventer.outputs.scene != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions: {contents: read, actions: write}
