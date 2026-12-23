@@ -29,6 +29,7 @@ jobs:
       - name: Rendu du morceau
         env: {SCENE: "${{ inputs.scene }}", QUALITE: "${{ inputs.qualite }}", PART: "${{ matrix.part }}/18"}
         run: |
+          set -o pipefail   # un rendu qui plante doit faire échouer le robot
           cd fabrique/studio
           [ "$QUALITE" = final ] && Q="--taille 100 --echant 64 --seuil .03" || Q="--taille 35 --echant 24 --seuil .05"
           for P in $(python3 -c "import json,os;print(*[p for p,_ in json.load(open(f'scenes/{os.environ[\"SCENE\"]}.json'))['plans']])"); do
@@ -53,4 +54,4 @@ jobs:
           pip install -q numpy pillow playwright && playwright install --with-deps chromium > /dev/null
           python3 fabrique/studio/assembler.py "fabrique/studio/scenes/$SCENE.json" images "$SCENE.mp4"
       - uses: actions/upload-artifact@v4
-        with: {name: video, path: "*.mp4", retention-days: 14}
+        with: {name: essai-videos, path: "*.mp4", retention-days: 14}   # ce nom permet de récupérer la vidéo avec « Recuperer essai »
