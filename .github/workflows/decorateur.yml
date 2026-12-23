@@ -45,7 +45,7 @@ jobs:
         with: {name: scene, path: "fabrique/studio/scenes/${{ steps.d.outputs.scene }}.*", retention-days: 14}
   enregistrer:
     needs: inventer
-    if: needs.inventer.outputs.scene != ''
+    if: needs.inventer.outputs.scene != '' && fromJSON(needs.inventer.outputs.note || '0') >= 8   # sous 8/10 : rien n'est gardé, nouvel essai au passage suivant
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions: {contents: read, actions: write}
