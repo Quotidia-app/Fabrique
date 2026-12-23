@@ -1,0 +1,47 @@
+# CLIP STUDIO : reprend les images d'un rendu « Studio » terminé et en fait des clips propres (sans texte ni son, un par plan),
+# pour les intégrer dans une pub de fabrique/pub/film.html (dossier fabrique/pub/clips de Cadence). Rien n'est recalculé : même qualité.
+# Les images du Studio ne sont gardées que 2 jours : lancer ce robot juste après le rendu.
+# Résultat : branche privée « essais » de Cadence, dossier clips-<numéro du passage Studio>/.
+name: Clip Studio
+on:
+  workflow_dispatch:
+    inputs:
+      run_id: {description: "Numéro du passage Studio (qualité final)", required: true}
+      scene: {description: "Nom de la scène", default: alliances}
+permissions: {contents: read, actions: read}
+jobs:
+  clip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {repository: Quotidia-app/Cadence, token: "${{ secrets.CADENCE_TOKEN }}", sparse-checkout: fabrique/studio, persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {pattern: images-*, path: images, merge-multiple: true, run-id: "${{ inputs.run_id }}", github-token: "${{ github.token }}"}
+      - name: Clips
+        env: {SCENE: "${{ inputs.scene }}"}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          mkdir clips
+          python3 - <<'PY'
+          import glob, json, os, subprocess
+          cfg = json.load(open(f"fabrique/studio/scenes/{os.environ['SCENE']}.json"))
+          for plan, total in cfg['plans']:
+              f = sorted(glob.glob(f'images/**/{plan}-[0-9][0-9][0-9][0-9].png', recursive=True))
+              nums = [int(x[-8:-4]) for x in f]; assert f and nums == list(range(len(f))) and len(f) == (total or len(f)), f'{plan} : images manquantes'
+              open('l.txt', 'w').write(''.join(f"file '{os.path.abspath(x)}'\nduration {1 / cfg['fps']}\n" for x in f))
+              # même finition que assembler.py (halo doux, netteté), sans grain ni vignettage : film.html les ajoute
+              v = "[0:v]scale=1080:1920:flags=lanczos,format=gbrp,split[a][b];[b]curves=all='0/0 0.62/0 1/1',scale=270:480,gblur=sigma=14,scale=1080:1920:flags=bicubic[h];[a][h]blend=all_mode=screen:all_opacity=0.32,unsharp=5:5:0.45:5:5:0,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[v]"
+              subprocess.run(['ffmpeg', '-y', '-v', 'error', '-r', str(cfg['fps']), '-f', 'concat', '-safe', '0', '-i', 'l.txt', '-filter_complex', v, '-map', '[v]', '-r', str(cfg['fps']), '-frames:v', str(len(f)), '-c:v', 'libx264', '-crf', '13', '-preset', 'slow', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', f'clips/{plan}.mp4'], check=True)
+          PY
+          ls -la clips
+      - name: Branche « essais » de Cadence
+        env:
+          TOKEN: ${{ secrets.CADENCE_TOKEN }}
+          D: clips-${{ inputs.run_id }}
+        run: |
+          git clone -q --depth 1 --branch essais "https://x-access-token:${TOKEN}@github.com/Quotidia-app/cadence.git" dep && cd dep
+          mkdir -p "$D" && cp ../clips/*.mp4 "$D/"
+          git config user.name Fabrique; git config user.email fabrique@users.noreply.github.com
+          git add "$D" && git commit -q -m "Clips Studio $D"
+          for k in 1 2 3 4 5; do git push -q origin essais && exit 0; git pull -q --rebase origin essais; sleep $((k * 3)); done; exit 1
