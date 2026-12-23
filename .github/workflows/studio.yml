@@ -1,0 +1,56 @@
+# STUDIO : vidéos vitrines réalistes en 3D (Blender Cycles), rendues en parallèle par plusieurs robots.
+# À placer dans le dépôt PUBLIC Quotidia-app/Fabrique : .github/workflows/studio.yml (minutes illimitées).
+# NE PAS le mettre dans Cadence : dépôt privé, 2 000 minutes par mois, presque toutes prises par la publication.
+# Lancement : onglet Actions → Studio → Run workflow. Lit le code de Cadence avec le secret CADENCE_TOKEN (déjà utilisé par « Fabriquer »).
+name: Studio
+on:
+  workflow_dispatch:
+    inputs:
+      scene: {description: "Nom de la scène (fabrique/studio/scenes/NOM.py + NOM.json)", default: alliances}
+      qualite: {description: "essai (rapide, petit) ou final (1080x1920)", type: choice, options: [essai, final], default: final}
+permissions: {contents: read}
+concurrency: {group: studio, cancel-in-progress: false}
+jobs:
+  rendu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      max-parallel: 18
+      matrix: {part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]}
+    steps:
+      - uses: actions/checkout@v4
+        with: {repository: Quotidia-app/Cadence, token: "${{ secrets.CADENCE_TOKEN }}", sparse-checkout: fabrique, persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13", cache: pip, cache-dependency-path: fabrique/studio/requirements.txt}
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libegl1 libgl1 libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libice6 > /dev/null
+          pip install -q bpy==5.3.1
+      - name: Rendu du morceau
+        env: {SCENE: "${{ inputs.scene }}", QUALITE: "${{ inputs.qualite }}", PART: "${{ matrix.part }}/18"}
+        run: |
+          cd fabrique/studio
+          [ "$QUALITE" = final ] && Q="--taille 100 --echant 64 --seuil .03" || Q="--taille 35 --echant 24 --seuil .05"
+          for P in $(python3 -c "import json,os;print(*[p for p,_ in json.load(open(f'scenes/{os.environ[\"SCENE\"]}.json'))['plans']])"); do
+            python3 rendre.py --scene "$SCENE" --plan "$P" --part "$PART" $Q --sortie images | grep -E '^IMAGE|Error|Traceback' || exit 1
+          done
+      - uses: actions/upload-artifact@v4
+        with: {name: "images-${{ matrix.part }}", path: fabrique/studio/images, retention-days: 2, compression-level: 0}
+  montage:
+    needs: rendu
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {repository: Quotidia-app/Cadence, token: "${{ secrets.CADENCE_TOKEN }}", sparse-checkout: fabrique, persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with: {pattern: images-*, path: images, merge-multiple: true}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - env: {SCENE: "${{ inputs.scene }}"}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          pip install -q numpy pillow playwright && playwright install --with-deps chromium > /dev/null
+          python3 fabrique/studio/assembler.py "fabrique/studio/scenes/$SCENE.json" images "$SCENE.mp4"
+      - uses: actions/upload-artifact@v4
+        with: {name: video, path: "*.mp4", retention-days: 14}
