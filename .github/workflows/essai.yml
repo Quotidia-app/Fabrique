@@ -59,13 +59,14 @@ jobs:
               node fabrique/scenariste.mjs ecrire "$m" | tee /tmp/script.log || exit 0
               slug=$(grep '^SLUG=' /tmp/script.log | cut -d= -f2)
               voix=$(node -e "console.log(require('./fabrique/plan.json').marques['$m'].voix)")
+              vg=$(node -e "console.log(require('./fabrique/plan.json').marques['$m'].voix_google || '')")  # même voix que les vraies publications (Google, repli Microsoft)
               cd fabrique
               if grep -q '"support": "carrousel"' "videos/$slug.json"; then
                 if grep -q '"fond": "photo"' "videos/$slug.json"; then python3 images.py "videos/$slug.json" || true; fi
                 python3 carrousel.py "videos/$slug.json" && python3 diaporama.py "videos/$slug.json"
               else
                 if grep -q '"univers": "documentaire"' "videos/$slug.json"; then python3 images.py "videos/$slug.json" || true; fi
-                for k in 1 2 3; do python3 voix_edge.py "videos/$slug.json" "$voix" && break; sleep 15; done
+                for k in 1 2 3; do python3 voix_google.py "videos/$slug.json" "$voix" "$vg" && break; sleep 15; done
                 python3 voix.py "videos/$slug.json" "voix/$slug" && python3 rendu.py "$slug"
               fi
               cp "videos/$slug.json" "sortie/$slug/script.json"
