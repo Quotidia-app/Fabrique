@@ -1,0 +1,50 @@
+# Actualité du jour et idées du mois (sans Claude) : même robot que « Analyser » de Cadence (fabrique/analyser.mjs), mais ici
+# parce que ce dépôt est PUBLIC (minutes gratuites) : quand Gemini est saturé, le passage dure jusqu'à 19 minutes.
+#  - chaque jour : sujets du moment (Wikipédia, articles les plus lus) → tendances.json « actu » + fabrique/actu.json
+#  - le 1er du mois : Gemini (+ recherche Google) complète banque-idees.json et idees-a-coder.md
+# L'analyse des statistiques reste dans Cadence (secrets Meta/Buffer).
+name: Actualite
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+    - cron: "41 9 1 * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "actu ou idees"
+        default: actu
+
+permissions:
+  contents: read
+
+concurrency:
+  group: actualite
+  cancel-in-progress: false
+
+jobs:
+  actualite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Quotidia-app/cadence
+          token: ${{ secrets.CADENCE_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Actualité ou idées
+        env:
+          MODE: ${{ inputs.mode || (github.event.schedule == '41 9 1 * *' && 'idees' || 'actu') }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: node fabrique/analyser.mjs "$MODE"
+      - name: Enregistrer
+        run: |
+          git config user.name "Fabrique"
+          git config user.email "fabrique@users.noreply.github.com"
+          for f in tendances.json actu.json banque-idees.json idees-a-coder.md; do [ -f "fabrique/$f" ] && git add "fabrique/$f"; done
+          git diff --cached --quiet && exit 0
+          git commit -q -m "Actualité : $(date +%F)"
+          for k in 1 2 3 4 5; do git pull -q --rebase && git push -q && exit 0; sleep $((k * 5)); done
+          exit 1

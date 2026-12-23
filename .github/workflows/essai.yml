@@ -1,0 +1,95 @@
+# Essais de vidéos, à la main seulement : fabrique une ou plusieurs vidéos avec des réglages forcés, sans rien publier ni compter.
+# Déplacé ici depuis Cadence le 23/12/2026 : ce dépôt est PUBLIC, donc minutes GitHub gratuites (les essais avaient mangé 280 minutes en un jour).
+# Exemple de « essais » (un essai par « ; ») :
+#   quotidia FORCER_UNIVERS=blocs3d ; affermi FORCER_PUB=1 FORCER_VOIX_PUB=avec CARTE=matin ; complices SUPPORT=carrousel
+# « version » : branche ou commit de Cadence à essayer (main par défaut).
+# Résultat : branche « essais » du dépôt privé Cadence, dossier <numéro du passage>/essais-<numéro>/.
+name: Essai
+
+on:
+  workflow_dispatch:
+    inputs:
+      essais:
+        description: "marque REGLAGE=valeur … ; marque REGLAGE=valeur …"
+        required: true
+      version:
+        description: "Branche ou commit de Cadence à essayer"
+        required: false
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  essai:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Quotidia-app/cadence
+          ref: ${{ inputs.version }}
+          token: ${{ secrets.CADENCE_TOKEN }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Outils
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-color-emoji ffmpeg > /dev/null
+          pip install -q edge-tts playwright numpy soundfile
+      - name: Essais
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+          GOOGLE_TTS_KEY: ${{ secrets.GOOGLE_TTS_KEY }}
+          ESSAIS: ${{ inputs.essais }}
+          ESSAI: "1"
+        run: |
+          set -o pipefail
+          echo "$ESSAIS" | tr ';' '\n' | while read -r m reste; do
+            [ -n "$m" ] || continue
+            echo "::group::$m $reste"
+            (
+              for r in $reste; do case "$r" in [A-Z_]*=*) export "$r";; esac; done
+              node fabrique/scenariste.mjs ecrire "$m" | tee /tmp/script.log || exit 0
+              slug=$(grep '^SLUG=' /tmp/script.log | cut -d= -f2)
+              voix=$(node -e "console.log(require('./fabrique/plan.json').marques['$m'].voix)")
+              cd fabrique
+              if grep -q '"support": "carrousel"' "videos/$slug.json"; then
+                if grep -q '"fond": "photo"' "videos/$slug.json"; then python3 images.py "videos/$slug.json" || true; fi
+                python3 carrousel.py "videos/$slug.json" && python3 diaporama.py "videos/$slug.json"
+              else
+                if grep -q '"univers": "documentaire"' "videos/$slug.json"; then python3 images.py "videos/$slug.json" || true; fi
+                for k in 1 2 3; do python3 voix_edge.py "videos/$slug.json" "$voix" && break; sleep 15; done
+                python3 voix.py "videos/$slug.json" "voix/$slug" && python3 rendu.py "$slug"
+              fi
+              cp "videos/$slug.json" "sortie/$slug/script.json"
+            ) < /dev/null || echo "::error::Essai $m impossible"
+            echo "::endgroup::"
+          done
+          ls fabrique/sortie/*/*.mp4
+      # Pas d'artefact : ils seraient téléchargeables par n'importe qui, ce dépôt étant public.
+      - name: Ranger sur la branche « essais » de Cadence
+        if: always()
+        env:
+          TOKEN: ${{ secrets.CADENCE_TOKEN }}
+          R: ${{ github.run_id }}
+        run: |
+          ls fabrique/sortie/*/*.mp4 > /dev/null 2>&1 || { echo "Aucune vidéo à ranger"; exit 0; }
+          S="$PWD/fabrique/sortie"
+          git clone -q --depth 1 --branch essais "https://x-access-token:${TOKEN}@github.com/Quotidia-app/cadence.git" /tmp/essais
+          cd /tmp/essais
+          for d in "$S"/*/; do
+            n="$R/essais-$R/$(basename "$d")"; mkdir -p "$n"
+            cp "$d"/*.mp4 "$d"/timeline.json "$d"/audio.wav "$d"/controle-rendu.json "$d"/script.json "$n/" 2>/dev/null || true
+            [ -d "$d/images" ] && mkdir -p "$n/images" && cp "$d"/images/*.jpg "$n/images/" 2>/dev/null || true
+          done
+          git config user.name "Fabrique"; git config user.email "fabrique@users.noreply.github.com"
+          git add -A && git commit -q -m "Essai $R"
+          for k in 1 2 3 4 5; do git push -q origin essais && exit 0; git pull -q --rebase origin essais; sleep $((k * 3)); done
+          exit 1
