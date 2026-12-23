@@ -57,9 +57,10 @@ jobs:
             echo "▶ Essai avec $MODELE"
             GEMINI_MODEL="$MODELE" timeout 1500 gemini --yolo -m "$MODELE" -p "$(cat consignes-gemini.md) Date du jour : $(date +%F)." > /tmp/gemini.log 2>&1 || echo "(Gemini terminé avec une erreur)"
             tail -c 3000 /tmp/gemini.log
-            if grep -q "exhausted your daily quota\|Quota exceeded\|RESOURCE_EXHAUSTED\|not found\|no longer available" /tmp/gemini.log; then (cd .. && git checkout -q -- fabrique); continue; fi
-            break
+            if grep -q "exhausted your daily quota\|Quota exceeded\|RESOURCE_EXHAUSTED\|high demand\|overloaded\|UNAVAILABLE\|fetch failed\|not found\|no longer available" /tmp/gemini.log; then (cd .. && git checkout -q -- fabrique); continue; fi
+            REUSSI=1; break
           done
+          [ -n "$REUSSI" ] || { echo "::error::Aucun modèle Gemini disponible : rien n'a été amélioré"; exit 1; }
           cd .. && git status --short
       - name: Garde-fous
         id: verif
@@ -67,12 +68,12 @@ jobs:
         run: |
           ok=1
           # 1) seuls les fichiers autorisés
-          autorises='^fabrique/(moteur3d\.html|moteur\.html|scenariste\.mjs|tournoi\.mjs|banque-idees\.json|controle\.mjs|idees-a-coder\.md|rapports/ameliorations-gemini\.md)$'
+          autorises='^fabrique/(moteur3d\.html|moteur2\.js|moteur\.html|scenariste\.mjs|tournoi\.mjs|banque-idees\.json|controle\.mjs|idees-a-coder\.md|rapports/ameliorations-gemini\.md)$'
           for f in $(cd .. && git status --porcelain | awk '{print $2}'); do
             if ! echo "$f" | grep -Eq "$autorises"; then echo "::warning::Fichier non autorisé annulé : $f"; (cd .. && git checkout -- "$f" 2>/dev/null || rm -rf "$f"); fi
           done
           # 2) code valide
-          for f in scenariste.mjs tournoi.mjs controle.mjs analyser.mjs; do node --check "$f" || ok=0; done
+          for f in scenariste.mjs tournoi.mjs controle.mjs analyser.mjs moteur2.js; do node --check "$f" || ok=0; done
           for h in moteur.html moteur3d.html; do python3 -c "
           import sys; s=open('$h').read(); i=s.rindex('<script>')+8; j=s.rindex('</script>'); open('/tmp/m.js','w').write(s[i:j])" && node --check /tmp/m.js || ok=0; done
           python3 -c "import json; json.load(open('banque-idees.json')); json.load(open('plan.json'))" || ok=0
@@ -100,7 +101,7 @@ jobs:
             git checkout -- . && git clean -fdq fabrique
             printf '\n## %s\n\n- Échec : les modifications de Gemini cassaient le code ou les images de test, rien n'"'"'a été enregistré.\n' "$(date +%F)" >> fabrique/rapports/ameliorations-gemini.md
           fi
-          git add fabrique/moteur3d.html fabrique/moteur.html fabrique/scenariste.mjs fabrique/tournoi.mjs fabrique/banque-idees.json fabrique/controle.mjs fabrique/idees-a-coder.md fabrique/rapports/ameliorations-gemini.md
+          git add fabrique/moteur3d.html fabrique/moteur2.js fabrique/moteur.html fabrique/scenariste.mjs fabrique/tournoi.mjs fabrique/banque-idees.json fabrique/controle.mjs fabrique/idees-a-coder.md fabrique/rapports/ameliorations-gemini.md
           git diff --cached --quiet && { echo "Aucun changement"; exit 0; }
           git commit -q -m "Amélioration automatique des vidéos (Gemini) $(date +%F)"
           for k in 1 2 3; do git pull -q --rebase && git push -q && exit 0; sleep 10; done

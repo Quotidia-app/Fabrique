@@ -1,0 +1,63 @@
+# Robot « Décorateur » (SANS Claude) : Gemini lit le carnet (section 26), invente une scène 3D, regarde ses images d'essai,
+# corrige, se note. Si la note est ≥ 8, « Studio » calcule la vidéo finale. Rien n'est publié tout seul : c'est « Publier Studio ».
+# Règles : Cadence fabrique/studio/consignes-decorateur.md ; moteur : fabrique/studio/decorateur.py.
+name: Decorateur
+on:
+  schedule:
+    - cron: "40 8 5 * *"   # le 5 du mois ≈ 9 h 40 à Bruxelles, quota Gemini tout neuf ; marque selon le mois
+  workflow_dispatch:
+    inputs:
+      marque: {description: "Marque", type: choice, options: [quotidia, affermi, complices], default: quotidia}
+permissions: {contents: read}
+concurrency: {group: decorateur, cancel-in-progress: false}
+jobs:
+  inventer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    outputs: {scene: "${{ steps.d.outputs.scene }}", note: "${{ steps.d.outputs.note }}"}
+    steps:
+      - uses: actions/checkout@v4
+        with: {repository: Quotidia-app/Cadence, token: "${{ secrets.CADENCE_TOKEN }}", persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13", cache: pip, cache-dependency-path: fabrique/studio/requirements.txt}
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libegl1 libgl1 libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libice6 > /dev/null
+          pip install -q bpy==5.3.1
+          npm install -g -q @google/gemini-cli@0.73.0
+      - id: d
+        env: {GEMINI_API_KEY: "${{ secrets.GEMINI_API_KEY }}", GEMINI_CLI_TRUST_WORKSPACE: "true", MARQUE: "${{ inputs.marque }}"}
+        run: |
+          MODELES=$(node -e "
+            fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':process.env.GEMINI_API_KEY}}).then(r=>r.json()).then(j=>{
+              const n=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace('models/','')).filter(n=>/flash/.test(n)&&!/image|tts|audio|live|embed|exp-/.test(n));
+              const v=x=>parseFloat((x.match(/gemini-(\d+(?:\.\d+)?)/)||[0,0])[1])*10-(/preview/.test(x)?3:0)-(/lite/.test(x)?50:0);
+              console.log(n.sort((a,b)=>v(b)-v(a)).slice(0,8).join(' '));})")
+          export MODELES
+          M=(complices quotidia affermi); python3 -u fabrique/studio/decorateur.py "${MARQUE:-${M[$((10#$(date +%m) % 3))]}}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: decorateur, path: "fabrique/studio/apercus/*.png\nfabrique/studio/nouvelle-scene.txt", retention-days: 14, if-no-files-found: ignore}
+      - uses: actions/upload-artifact@v4
+        with: {name: scene, path: "fabrique/studio/scenes/${{ steps.d.outputs.scene }}.*", retention-days: 14}
+  enregistrer:
+    needs: inventer
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {contents: read, actions: write}
+    steps:
+      - uses: actions/checkout@v4
+        with: {repository: Quotidia-app/Cadence, token: "${{ secrets.CADENCE_TOKEN }}"}
+      - uses: actions/download-artifact@v4
+        with: {name: scene, path: /tmp/scene}
+      - env: {SCENE: "${{ needs.inventer.outputs.scene }}", NOTE: "${{ needs.inventer.outputs.note }}", GH_TOKEN: "${{ github.token }}"}
+        run: |
+          [[ "$SCENE" =~ ^[a-z0-9_]+$ ]] || exit 1
+          git config user.name "Fabrique (Gemini)"; git config user.email fabrique@users.noreply.github.com
+          D=fabrique/studio/scenes; if [ -e "$D/$SCENE.py" ]; then echo "Cette scène existe déjà"; exit 1; fi
+          cp "/tmp/scene/$SCENE.py" "/tmp/scene/$SCENE.json" "$D/"; git add "$D"
+          git commit -q -m "Décorateur (Gemini) : scène $SCENE, note $NOTE/10"
+          for k in 1 2 3; do git pull -q --rebase && git push -q && OK=1 && break; sleep 8; done; [ -n "$OK" ]
+          if awk "BEGIN{exit !($NOTE >= 8)}"; then gh workflow run studio.yml -R "$GITHUB_REPOSITORY" --ref main -f scene="$SCENE" -f qualite=final
+          else echo "::warning::Note $NOTE/10 : scène gardée, vidéo finale pas lancée"; fi
