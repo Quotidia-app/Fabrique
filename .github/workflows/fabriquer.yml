@@ -217,7 +217,9 @@ jobs:
             done < /tmp/enligne
             git add fabrique/fait.json fabrique/videos fabrique/compteur-voix.json file.json; git add fabrique/decors-manquants.json 2>/dev/null || true
             git add -f fabrique/sortie/*/controle.json 2>/dev/null || true  # rapports du contrôle image ↔ texte (lus par le robot d'analyse)
-            git commit -q -m "Fabrique :$faites"
+            # « Fabrique : » fait partir « Publier » tout de suite ; sinon les vidéos attendent le prochain des 2 passages du jour (minutes de Cadence)
+            nom="Fabrique :"; [ "$(node fabrique/minutes.mjs feu-vert || echo oui)" = "attendre" ] && nom="Fabrique (publication groupée) :"
+            git commit -q -m "$nom$faites"
             git push -q origin HEAD:main && { echo "✅ Ajoutées à la file :$faites"; exit 0; }
             sleep $((k * 7))
           done
