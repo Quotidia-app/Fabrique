@@ -1,0 +1,41 @@
+# Publie les vidéos de Cosylov (français et anglais) sur TikTok, YouTube et Instagram, via Buffer (demande d'Emmanuel, 26/12/2026).
+# Ici parce que ce dépôt est PUBLIC (minutes gratuites illimitées). Même code et même file que « Publier » de Cadence :
+# cadence.mjs, COMPTES = seulement Cosylov. Sans clé, rien ne se passe : Cadence continue de publier Cosylov.
+# Secrets à ajouter ici : BUFFER_TOKEN_COMPLICES et BUFFER_TOKEN_COMPLICES_EN (« complices » = ancien nom, gardé dans le code).
+name: Publier Cosylov
+on:
+  schedule:
+    - cron: "12 8,12,16 * * *"
+    - cron: "4 18 * * *"   # ≈ 19 h 04 à Bruxelles (hiver) : vidéos à la main et série, prévues à 19 h
+    - cron: "47 19,21 * * *"
+  workflow_run:            # juste après la fabrique : les nouvelles vidéos partent tout de suite
+    workflows: [Fabriquer]
+    types: [completed]
+  workflow_dispatch:
+permissions: {contents: read}
+concurrency: {group: publier-cosylov, cancel-in-progress: false}
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      BUFFER_TOKEN_COMPLICES: ${{ secrets.BUFFER_TOKEN_COMPLICES }}
+      BUFFER_TOKEN_COMPLICES_EN: ${{ secrets.BUFFER_TOKEN_COMPLICES_EN }}
+    steps:
+      - if: env.BUFFER_TOKEN_COMPLICES == '' && env.BUFFER_TOKEN_COMPLICES_EN == ''
+        run: echo "::notice::Pas encore de clé Buffer de Cosylov ici : Cadence s'en occupe"
+      - if: env.BUFFER_TOKEN_COMPLICES != '' || env.BUFFER_TOKEN_COMPLICES_EN != ''
+        uses: actions/checkout@v4
+        with: {repository: Quotidia-app/cadence, token: "${{ secrets.CADENCE_TOKEN }}", ref: main}
+      - if: env.BUFFER_TOKEN_COMPLICES != '' || env.BUFFER_TOKEN_COMPLICES_EN != ''
+        uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - if: env.BUFFER_TOKEN_COMPLICES != '' || env.BUFFER_TOKEN_COMPLICES_EN != ''
+        name: Publication
+        env:
+          COMPTES: complices complices-en
+          VIDEOS_TOKEN: ${{ secrets.CADENCE_TOKEN }}
+        run: |
+          git config user.name "Fabrique"
+          git config user.email "fabrique@users.noreply.github.com"
+          node cadence.mjs publier
