@@ -23,7 +23,8 @@ jobs:
       BUFFER_TOKEN_COMPLICES_EN: ${{ secrets.BUFFER_TOKEN_COMPLICES_EN }}
     steps:
       - if: env.BUFFER_TOKEN_COMPLICES == '' && env.BUFFER_TOKEN_COMPLICES_EN == ''
-        run: echo "::notice::Pas encore de clé Buffer de Cosylov ici : Cadence s'en occupe"
+        run: |
+          echo "::notice::Pas encore de clé Buffer de Cosylov ici, Cadence s'en occupe"
       - if: env.BUFFER_TOKEN_COMPLICES != '' || env.BUFFER_TOKEN_COMPLICES_EN != ''
         uses: actions/checkout@v4
         with: {repository: Quotidia-app/cadence, token: "${{ secrets.CADENCE_TOKEN }}", ref: main}
