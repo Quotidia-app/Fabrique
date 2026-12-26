@@ -1,0 +1,25 @@
+# Essai du robot « Communauté Cosylov » (fabrique/communaute/robot.mjs de Cadence), à la main : exemples INVENTÉS seulement, rien n'est envoyé.
+# Ici parce que ce dépôt est PUBLIC (minutes gratuites). Les vrais commentaires et histoires ne passent jamais par ici.
+name: Communaute essai
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  essai:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Quotidia-app/cadence
+          token: ${{ secrets.CADENCE_TOKEN }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+        run: node fabrique/communaute/robot.mjs essai
