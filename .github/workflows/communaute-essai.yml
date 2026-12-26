@@ -4,9 +4,9 @@ name: Communaute essai
 on:
   workflow_dispatch:
     inputs:
-      sans_gemini:
-        description: "1 = essayer seulement l'IA de secours (Mistral)"
-        default: ""
+      quoi:
+        description: "communaute (commentaires et histoires) ou ambassadeurs (vidéos d'exemple)"
+        default: communaute
 permissions:
   contents: read
 jobs:
@@ -23,9 +23,9 @@ jobs:
         with:
           node-version: 22
       - env:
-          SANS_GEMINI: ${{ inputs.sans_gemini }}
+          QUOI: ${{ inputs.quoi }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
           GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
           IA_SECOURS_CLE: ${{ secrets.IA_SECOURS_CLE }}
-        run: node fabrique/communaute/robot.mjs essai
+        run: if [ "$QUOI" = ambassadeurs ]; then node fabrique/ambassadeurs/robot.mjs essai fabrique/ambassadeurs/exemples.json; else node fabrique/communaute/robot.mjs essai; fi
