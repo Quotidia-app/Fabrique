@@ -2,7 +2,11 @@
 # Ici parce que ce dépôt est PUBLIC (minutes gratuites). Les vrais commentaires et histoires ne passent jamais par ici.
 name: Communaute essai
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      sans_gemini:
+        description: "1 = essayer seulement l'IA de secours (Mistral)"
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -19,6 +23,7 @@ jobs:
         with:
           node-version: 22
       - env:
+          SANS_GEMINI: ${{ inputs.sans_gemini }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
           GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
