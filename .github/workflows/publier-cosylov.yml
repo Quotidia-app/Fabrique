@@ -36,6 +36,7 @@ jobs:
         env:
           COMPTES: complices complices-en
           VIDEOS_TOKEN: ${{ secrets.CADENCE_TOKEN }}
+          FACEBOOK_TOKEN_QUOTIDIA: ${{ secrets.FACEBOOK_TOKEN_QUOTIDIA }} # même utilisateur système « Cadence » : sert dès que les Pages Cosylov lui sont confiées
         run: |
           git config user.name "Fabrique"
           git config user.email "fabrique@users.noreply.github.com"

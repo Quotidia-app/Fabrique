@@ -1,0 +1,45 @@
+# Publie Wizday et Affermi (français et anglais) : TikTok, YouTube, Instagram, Facebook, Pinterest (demande d'Emmanuel, 26/12/2026).
+# Ici parce que ce dépôt est PUBLIC (minutes gratuites illimitées). Le code et la file (file.json) restent dans le dépôt privé Cadence.
+# Cosylov a son propre robot (« Publier Cosylov ») ; celui-ci le reprend tout seul s'il se tait 24 h ou si une vidéo a 12 h de retard.
+# Clés copiées de Cadence le 26/12/2026 : à renouveler ICI (celles de Cadence ne servent plus que de secours).
+# Journaux publics : aucun jeton n'est affiché (secrets masqués d'office, jetons dérivés masqués par cadence.mjs → masquer).
+name: Publier
+on:
+  schedule:
+    - cron: "23 5-22 * * *"   # toutes les heures en journée
+  workflow_run:               # juste après la fabrique : les nouvelles vidéos partent tout de suite
+    workflows: [Fabriquer]
+    types: [completed]
+  workflow_dispatch:
+permissions: {contents: read}
+concurrency: {group: publier, cancel-in-progress: false}
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: {repository: Quotidia-app/cadence, token: "${{ secrets.CADENCE_TOKEN }}", ref: main}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Publication
+        env:
+          MINUTES_GRATUITES: "1"
+          TIKTOK_CLIENT_KEY: ${{ secrets.TIKTOK_CLIENT_KEY }}
+          TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+          CADENCE_KEY: ${{ secrets.CADENCE_KEY }}
+          INSTAGRAM_TOKEN_QUOTIDIA: ${{ secrets.INSTAGRAM_TOKEN_QUOTIDIA }}
+          INSTAGRAM_TOKEN_AFFERMI: ${{ secrets.INSTAGRAM_TOKEN_AFFERMI }}
+          FACEBOOK_TOKEN_QUOTIDIA: ${{ secrets.FACEBOOK_TOKEN_QUOTIDIA }}
+          FACEBOOK_TOKEN_AFFERMI: ${{ secrets.FACEBOOK_TOKEN_AFFERMI }}
+          BUFFER_TOKEN_QUOTIDIA: ${{ secrets.BUFFER_TOKEN_QUOTIDIA }}
+          BUFFER_TOKEN_AFFERMI: ${{ secrets.BUFFER_TOKEN_AFFERMI }}
+          BUFFER_TOKEN_QUOTIDIA_EN: ${{ secrets.BUFFER_TOKEN_QUOTIDIA_EN }}
+          BUFFER_TOKEN_AFFERMI_EN: ${{ secrets.BUFFER_TOKEN_AFFERMI_EN }}
+          BUFFER_TOKEN_COMPLICES: ${{ secrets.BUFFER_TOKEN_COMPLICES }}
+          BUFFER_TOKEN_COMPLICES_EN: ${{ secrets.BUFFER_TOKEN_COMPLICES_EN }}
+          VIDEOS_TOKEN: ${{ secrets.CADENCE_TOKEN }}
+        run: |
+          git config user.name "Fabrique"
+          git config user.email "fabrique@users.noreply.github.com"
+          node cadence.mjs publier

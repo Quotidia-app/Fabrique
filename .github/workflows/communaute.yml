@@ -1,0 +1,38 @@
+# Robot « Communauté Cosylov » (fabrique/communaute/robot.mjs de Cadence) : répond aux commentaires, transforme les histoires reçues en vidéos.
+# Ici parce que ce dépôt est PUBLIC (minutes gratuites). Les journaux ne montrent que des nombres, jamais un commentaire ni une histoire.
+name: Communauté
+on:
+  schedule:
+    - cron: "41 6,9,12,15,18,20 * * *"
+  workflow_dispatch:
+permissions: {contents: read}
+concurrency: {group: communaute, cancel-in-progress: false}
+jobs:
+  communaute:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with: {repository: Quotidia-app/cadence, token: "${{ secrets.CADENCE_TOKEN }}", ref: main}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - env:
+          DEPOT_PRIVE: Quotidia-app/cadence
+          GH_TOKEN: ${{ secrets.CADENCE_TOKEN }}
+          BUFFER_TOKEN_COMPLICES: ${{ secrets.BUFFER_TOKEN_COMPLICES }}
+          BUFFER_TOKEN_COMPLICES_EN: ${{ secrets.BUFFER_TOKEN_COMPLICES_EN }}
+          AMB_ROBOT_CLE: ${{ secrets.AMB_ROBOT_CLE }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+          IA_SECOURS_CLE: ${{ secrets.IA_SECOURS_CLE }}
+        run: node fabrique/communaute/robot.mjs passage
+      - if: always()
+        run: |
+          git config user.name "Communauté"
+          git config user.email "communaute@users.noreply.github.com"
+          git add fabrique/communaute fabrique/rendez-vous.json
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -q -m "Communauté : $(date +%F)"
+          for k in 1 2 3 4; do git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0; sleep $((k * 5)); done
+          exit 1
