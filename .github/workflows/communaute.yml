@@ -22,6 +22,7 @@ jobs:
           BUFFER_TOKEN_COMPLICES: ${{ secrets.BUFFER_TOKEN_COMPLICES }}
           BUFFER_TOKEN_COMPLICES_EN: ${{ secrets.BUFFER_TOKEN_COMPLICES_EN }}
           AMB_ROBOT_CLE: ${{ secrets.AMB_ROBOT_CLE }}
+          GEMINI_CLE_PAYANTE: ${{ secrets.GEMINI_CLE_PAYANTE }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
           GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
