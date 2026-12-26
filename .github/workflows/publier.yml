@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-        with: {repository: Quotidia-app/cadence, token: "${{ secrets.CADENCE_TOKEN }}", ref: main}
+        with: {repository: Quotidia-app/Cadence, token: "${{ secrets.CADENCE_TOKEN }}", ref: main}
       - uses: actions/setup-node@v4
         with: {node-version: 22}
       - name: Publication
