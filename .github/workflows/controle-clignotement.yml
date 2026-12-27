@@ -1,0 +1,30 @@
+# Contrôle après coup (27/12/2026) : repasse les vidéos déjà fabriquées (lots gardés par GitHub) au test du clignotement.
+# À lancer à la main. N'écrit et ne publie rien : la liste s'affiche dans le journal.
+name: Contrôle clignotement
+on:
+  workflow_dispatch:
+    inputs:
+      depuis: {description: "Vidéos fabriquées depuis le (AAAA-MM-JJ)", default: "2026-12-13"}
+permissions: {actions: read, contents: read}
+jobs:
+  controle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - env: {GH_TOKEN: "${{ github.token }}", DEPUIS: "${{ inputs.depuis }}", R: "${{ github.repository }}"}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          gh api --paginate "repos/$R/actions/artifacts?per_page=100" --jq '.artifacts[]|select(.expired==false and (.name|startswith("lot-")))|[.id,.created_at]|@tsv' | awk -v d="$DEPUIS" '$2>=d{print $1}' > ids.txt
+          echo "LOTS $(wc -l < ids.txt)"
+          cat > t.py <<'P'
+          import re, subprocess, sys
+          r = subprocess.run(['ffmpeg','-v','error','-i',sys.argv[1],'-vf',"scale=90:160,select='gt(scene,0.18)',metadata=print:file=-",'-an','-f','null','-'],capture_output=True,text=True,stdin=subprocess.DEVNULL).stdout
+          T = [float(x) for x in re.findall(r'pts_time:([\d.]+)', r)]
+          m = max([sum(1 for q in T if t <= q < t+1) for t in T], default=0)
+          print('RESULTAT', 'CLIGNOTE' if m > 5 else 'ok', m, len(T), sys.argv[1].split('/')[-1])
+          P
+          while read -r id; do
+            rm -rf x; mkdir x; gh api "repos/$R/actions/artifacts/$id/zip" > z.zip < /dev/null || { echo "RESULTAT illisible $id"; continue; }
+            unzip -qo z.zip -d x < /dev/null || true
+            find x -name '*.mp4' > v.txt; while read -r f; do python3 t.py "$f"; done < v.txt
+          done < ids.txt
