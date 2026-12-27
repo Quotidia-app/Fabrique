@@ -100,6 +100,9 @@ jobs:
         if: steps.script.outputs.support == 'carrousel'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+          IA_SECOURS_CLE: ${{ secrets.IA_SECOURS_CLE }}  # contrôle des photos quand Gemini est saturé (27/12/2026)
           GOOGLE_TTS_KEY: ${{ secrets.GOOGLE_TTS_KEY }}  # voix du diaporama (réglage voix_diaporama = avec, 20/12/2026)
         run: |
           slug="${{ steps.script.outputs.slug }}"
