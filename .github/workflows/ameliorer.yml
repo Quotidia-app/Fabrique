@@ -1,8 +1,6 @@
-# Amélioration automatique des vidéos, chaque lundi, SANS Claude (accord d'Emmanuel du 13/12/2026) :
-# Gemini (Gemini CLI, clé gratuite GEMINI_API_KEY) lit les consignes fabrique/consignes-gemini.md, le dernier rapport
-# (défauts repérés par le contrôle automatique) et idees-a-coder.md, puis fait 1 ou 2 petites améliorations sûres.
-# Garde-fous : seuls certains fichiers peuvent changer ; vérification du code ; rendu d'images de test (3D, personnages,
-# texte géant) ; si quoi que ce soit échoue, RIEN n'est enregistré (seule une note d'échec dans le journal).
+# Un nouveau décor de vidéo chaque lundi, SANS Claude (accord d'Emmanuel du 13/12/2026 ; refait le 28/12/2026).
+# fabrique/ameliorer.mjs (dépôt Cadence) demande à l'IA gratuite de dessiner le lieu le plus réclamé (decors-manquants.json), l'insère,
+# dessine de vraies images et les fait juger. Garde-fous ci-dessous ; si quoi que ce soit échoue, RIEN n'est enregistré.
 # Journal : fabrique/rapports/ameliorations-gemini.md (Claude le relit une fois par mois).
 name: Ameliorer
 
@@ -57,35 +55,15 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-color-emoji ffmpeg > /dev/null
           pip install -q playwright numpy soundfile
-          npm install -g -q @google/gemini-cli@0.73.0
       - name: Gemini améliore
         id: gemini
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_CLI_TRUST_WORKSPACE: "true"
+          IA_SECOURS_CLE: ${{ secrets.IA_SECOURS_CLE }}
         working-directory: fabrique
         run: |
-          # Quota gratuit : ~20 requêtes/jour PAR MODÈLE (constaté le 13/12/2026) et la fabrique utilise déjà les plus récents.
-          # 3 modèles « flash » au plus (les autres restent pour écrire les vidéos), puis les « lite », dont le quota gratuit est plus large.
-          # 28/12/2026 : la liste était coupée à 9 noms AVANT les « lite » : le seul modèle encore libre n'était jamais essayé.
-          # Exclus : « omni » (quota gratuit = 0), « latest » (doublon), Gemini 2 (fermé aux nouveaux comptes).
-          MODELES=$(node -e "
-            fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':process.env.GEMINI_API_KEY}}).then(r=>r.json()).then(j=>{
-              const n=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace('models/','')).filter(n=>/flash/.test(n)&&!/image|tts|audio|live|embed|exp-|omni|latest|gemini-[12]\b/.test(n));
-              const v=x=>parseFloat((x.match(/gemini-(\d+(?:\.\d+)?)/)||[0,0])[1])*10-(/preview/.test(x)?3:0);
-              const t=n.sort((a,b)=>v(b)-v(a)), lite=x=>/lite/.test(x);
-              console.log([...t.filter(x=>!lite(x)).slice(0,3),...t.filter(lite).slice(0,3)].join(' '));})")
-          echo "Modèles possibles : $MODELES"
-          for MODELE in $MODELES; do
-            echo "▶ Essai avec $MODELE"
-            code=0
-            GEMINI_MODEL="$MODELE" timeout 900 gemini --yolo -m "$MODELE" -p "$(cat consignes-gemini.md) Date du jour : $(date +%F)." > /tmp/gemini.log 2>&1 || code=$?
-            tail -c 1500 /tmp/gemini.log; echo; echo "(code $code)"
-            # Réussi = terminé sans erreur ET des fichiers changés (chercher « not found » dans son texte jetait aussi de bons résultats)
-            if [ "$code" = 0 ] && [ -n "$(cd .. && git status --porcelain)" ]; then REUSSI=1; break; fi
-            (cd .. && git checkout -q -- . && git clean -fdq fabrique)
-          done
-          [ -n "$REUSSI" ] || { echo "::error::Aucun modèle Gemini disponible : rien n'a été amélioré"; exit 1; }
+          # 28/12/2026 : UNE demande par décor (fabrique/ameliorer.mjs) au lieu d'un agent qui dépassait la limite gratuite à chaque fois
+          node ameliorer.mjs
           cd .. && git status --short
       - name: Garde-fous
         id: verif
@@ -93,7 +71,7 @@ jobs:
         run: |
           ok=1
           # 1) seuls les fichiers autorisés
-          autorises='^fabrique/(moteur3d\.html|moteur2\.js|moteur\.html|scenariste\.mjs|tournoi\.mjs|banque-idees\.json|controle\.mjs|idees-a-coder\.md|rapports/ameliorations-gemini\.md)$'
+          autorises='^fabrique/(moteur3d\.html|moteur2\.js|moteur\.html|scenariste\.mjs|tournoi\.mjs|banque-idees\.json|controle\.mjs|decors-manquants\.json|idees-a-coder\.md|rapports/ameliorations-gemini\.md)$'
           for f in $(cd .. && git status --porcelain | awk '{print $2}'); do
             if ! echo "$f" | grep -Eq "$autorises"; then echo "::warning::Fichier non autorisé annulé : $f"; (cd .. && git checkout -- "$f" 2>/dev/null || rm -rf "$f"); fi
           done
@@ -126,7 +104,7 @@ jobs:
             git checkout -- . && git clean -fdq fabrique
             printf '\n## %s\n\n- Échec : les modifications de Gemini cassaient le code ou les images de test, rien n'"'"'a été enregistré.\n' "$(date +%F)" >> fabrique/rapports/ameliorations-gemini.md
           fi
-          git add fabrique/moteur3d.html fabrique/moteur2.js fabrique/moteur.html fabrique/scenariste.mjs fabrique/tournoi.mjs fabrique/banque-idees.json fabrique/controle.mjs fabrique/idees-a-coder.md fabrique/rapports/ameliorations-gemini.md
+          git add fabrique/moteur3d.html fabrique/moteur2.js fabrique/moteur.html fabrique/scenariste.mjs fabrique/tournoi.mjs fabrique/banque-idees.json fabrique/controle.mjs fabrique/decors-manquants.json fabrique/idees-a-coder.md fabrique/rapports/ameliorations-gemini.md
           git diff --cached --quiet && { echo "::error::Gemini n'a rien amélioré cette semaine"; exit 1; }  # 28/12/2026 : avant, « réussi » même quand rien n'était fait
           git commit -q -m "Amélioration automatique des vidéos (Gemini) $(date +%F)"
           for k in 1 2 3; do git pull -q --rebase && git push -q && exit 0; sleep 10; done
