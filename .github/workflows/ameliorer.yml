@@ -9,6 +9,7 @@ name: Ameliorer
 on:
   schedule:
     - cron: "10 8 * * 1"   # lundi ≈ 9 h 10 à Bruxelles : juste après la remise à zéro du quota gratuit Gemini (minuit en Californie), avant la fabrique de 11 h 20
+    - cron: "10 8 * * 2,3"   # 28/12/2026 : nouvel essai mardi puis mercredi si lundi n'a rien donné (le job « deja » arrête tout sinon)
   workflow_dispatch:
 
 permissions:
@@ -19,7 +20,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  deja:
+    runs-on: ubuntu-latest
+    outputs:
+      fait: ${{ steps.j.outputs.fait }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Quotidia-app/cadence
+          token: ${{ secrets.CADENCE_TOKEN }}
+      - id: j
+        run: |
+          # Une vraie amélioration notée dans le journal depuis lundi ? (ni relecture de Claude, ni échec)
+          lundi=$(date -d "$(( $(date +%u) - 1 )) days ago" +%F)
+          fait=$(LUNDI="$lundi" node -e "
+            const t=require('fs').readFileSync('fabrique/rapports/ameliorations-gemini.md','utf8').split(/^## /m).slice(1);
+            console.log(t.some(s=>/^\d{4}-\d{2}-\d{2}\s*\n/.test(s)&&s.slice(0,10)>=process.env.LUNDI&&!/^- Échec/m.test(s))?1:0)")
+          echo "Depuis lundi $lundi : fait=$fait"; echo "fait=$fait" >> "$GITHUB_OUTPUT"
   ameliorer:
+    needs: deja
+    if: needs.deja.outputs.fait != '1' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -45,20 +65,25 @@ jobs:
           GEMINI_CLI_TRUST_WORKSPACE: "true"
         working-directory: fabrique
         run: |
-          # Quota gratuit : ~20 requêtes/jour PAR MODÈLE (constaté le 13/12/2026) et la fabrique utilise déjà le plus récent.
-          # On essaie donc les modèles « flash » du plus récent au plus ancien (lite en dernier) jusqu'à en trouver un avec du quota.
+          # Quota gratuit : ~20 requêtes/jour PAR MODÈLE (constaté le 13/12/2026) et la fabrique utilise déjà les plus récents.
+          # 3 modèles « flash » au plus (les autres restent pour écrire les vidéos), puis les « lite », dont le quota gratuit est plus large.
+          # 28/12/2026 : la liste était coupée à 9 noms AVANT les « lite » : le seul modèle encore libre n'était jamais essayé.
+          # Exclus : « omni » (quota gratuit = 0), « latest » (doublon), Gemini 2 (fermé aux nouveaux comptes).
           MODELES=$(node -e "
             fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':process.env.GEMINI_API_KEY}}).then(r=>r.json()).then(j=>{
-              const n=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace('models/','')).filter(n=>/flash/.test(n)&&!/image|tts|audio|live|embed|exp-/.test(n));
-              const v=x=>parseFloat((x.match(/gemini-(\d+(?:\.\d+)?)/)||[0,0])[1])*10-(/preview/.test(x)?3:0)-(/lite/.test(x)?50:0);
-              console.log(n.sort((a,b)=>v(b)-v(a)).slice(0,9).join(' '));})")
+              const n=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace('models/','')).filter(n=>/flash/.test(n)&&!/image|tts|audio|live|embed|exp-|omni|latest|gemini-[12]\b/.test(n));
+              const v=x=>parseFloat((x.match(/gemini-(\d+(?:\.\d+)?)/)||[0,0])[1])*10-(/preview/.test(x)?3:0);
+              const t=n.sort((a,b)=>v(b)-v(a)), lite=x=>/lite/.test(x);
+              console.log([...t.filter(x=>!lite(x)).slice(0,3),...t.filter(lite).slice(0,3)].join(' '));})")
           echo "Modèles possibles : $MODELES"
           for MODELE in $MODELES; do
             echo "▶ Essai avec $MODELE"
-            GEMINI_MODEL="$MODELE" timeout 1500 gemini --yolo -m "$MODELE" -p "$(cat consignes-gemini.md) Date du jour : $(date +%F)." > /tmp/gemini.log 2>&1 || echo "(Gemini terminé avec une erreur)"
-            tail -c 3000 /tmp/gemini.log
-            if grep -q "exhausted your daily quota\|Quota exceeded\|RESOURCE_EXHAUSTED\|high demand\|overloaded\|UNAVAILABLE\|fetch failed\|not found\|no longer available" /tmp/gemini.log; then (cd .. && git checkout -q -- fabrique); continue; fi
-            REUSSI=1; break
+            code=0
+            GEMINI_MODEL="$MODELE" timeout 900 gemini --yolo -m "$MODELE" -p "$(cat consignes-gemini.md) Date du jour : $(date +%F)." > /tmp/gemini.log 2>&1 || code=$?
+            tail -c 1500 /tmp/gemini.log; echo; echo "(code $code)"
+            # Réussi = terminé sans erreur ET des fichiers changés (chercher « not found » dans son texte jetait aussi de bons résultats)
+            if [ "$code" = 0 ] && [ -n "$(cd .. && git status --porcelain)" ]; then REUSSI=1; break; fi
+            (cd .. && git checkout -q -- . && git clean -fdq fabrique)
           done
           [ -n "$REUSSI" ] || { echo "::error::Aucun modèle Gemini disponible : rien n'a été amélioré"; exit 1; }
           cd .. && git status --short
