@@ -77,8 +77,10 @@ jobs:
           done
           # 2) code valide
           for f in scenariste.mjs tournoi.mjs controle.mjs analyser.mjs moteur2.js; do node --check "$f" || ok=0; done
-          for h in moteur.html moteur3d.html; do python3 -c "
-          import sys; s=open('$h').read(); i=s.rindex('<script>')+8; j=s.rindex('</script>'); open('/tmp/m.js','w').write(s[i:j])" && node --check /tmp/m.js || ok=0; done
+          # 28/12/2026 : l'ancien découpage refusait TOUJOURS (il prenait la balise du dernier script externe pour du code)
+          for h in moteur.html moteur3d.html; do node -e '
+            const s = require("fs").readFileSync(process.argv[1], "utf8"), l = [...s.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+            if (!l.length) throw new Error("aucun script dans " + process.argv[1]); l.forEach((c) => new Function(c));' "$h" || ok=0; done
           python3 -c "import json; json.load(open('banque-idees.json')); json.load(open('plan.json'))" || ok=0
           # 3) rendu d'images de test (3D, personnages, texte géant) : chaque image doit exister
           for t in blocs3d personnages typo; do
@@ -100,10 +102,8 @@ jobs:
           git config user.name "Fabrique (Gemini)"
           git config user.email "fabrique@users.noreply.github.com"
           rm -rf fabrique/sortie
-          if [ "$OK" != "1" ]; then
-            git checkout -- . && git clean -fdq fabrique
-            printf '\n## %s\n\n- Échec : les modifications de Gemini cassaient le code ou les images de test, rien n'"'"'a été enregistré.\n' "$(date +%F)" >> fabrique/rapports/ameliorations-gemini.md
-          fi
+          # Un échec n'est plus noté comme un résultat (la surveillance l'aurait compté) : il s'affiche en rouge, et rien n'est changé
+          [ "$OK" = "1" ] || { echo "::error::Les garde-fous ont refusé la modification"; exit 1; }
           git add fabrique/moteur3d.html fabrique/moteur2.js fabrique/moteur.html fabrique/scenariste.mjs fabrique/tournoi.mjs fabrique/banque-idees.json fabrique/controle.mjs fabrique/decors-manquants.json fabrique/idees-a-coder.md fabrique/rapports/ameliorations-gemini.md
           git diff --cached --quiet && { echo "::error::Gemini n'a rien amélioré cette semaine"; exit 1; }  # 28/12/2026 : avant, « réussi » même quand rien n'était fait
           git commit -q -m "Amélioration automatique des vidéos (Gemini) $(date +%F)"
