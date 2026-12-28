@@ -102,7 +102,7 @@ jobs:
             printf '\n## %s\n\n- Échec : les modifications de Gemini cassaient le code ou les images de test, rien n'"'"'a été enregistré.\n' "$(date +%F)" >> fabrique/rapports/ameliorations-gemini.md
           fi
           git add fabrique/moteur3d.html fabrique/moteur2.js fabrique/moteur.html fabrique/scenariste.mjs fabrique/tournoi.mjs fabrique/banque-idees.json fabrique/controle.mjs fabrique/idees-a-coder.md fabrique/rapports/ameliorations-gemini.md
-          git diff --cached --quiet && { echo "Aucun changement"; exit 0; }
+          git diff --cached --quiet && { echo "::error::Gemini n'a rien amélioré cette semaine"; exit 1; }  # 28/12/2026 : avant, « réussi » même quand rien n'était fait
           git commit -q -m "Amélioration automatique des vidéos (Gemini) $(date +%F)"
           for k in 1 2 3; do git pull -q --rebase && git push -q && exit 0; sleep 10; done
           echo "::error::Impossible d'enregistrer dans Cadence"; exit 1

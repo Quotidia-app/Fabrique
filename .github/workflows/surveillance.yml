@@ -1,0 +1,40 @@
+# Chaque jour : les robots produisent-ils vraiment quelque chose, et leurs résultats sont-ils justes ? (demande d'Emmanuel, 28/12/2026)
+# Code : fabrique/surveillance.mjs (dépôt Cadence). Rapport : fabrique/rapports/surveillance.md. Rouge = au moins un problème.
+name: Surveillance
+
+on:
+  schedule:
+    - cron: "37 16 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  surveillance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Quotidia-app/cadence
+          token: ${{ secrets.CADENCE_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Vérifier
+        id: v
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node fabrique/surveillance.mjs
+      - name: Enregistrer le rapport
+        run: |
+          git config user.name "Surveillance"; git config user.email "surveillance@users.noreply.github.com"
+          git add fabrique/rapports/surveillance.md
+          if ! git diff --cached --quiet; then
+            git commit -q -m "Surveillance du $(date +%F)"
+            for k in 1 2 3 4 5; do git pull -q --rebase && git push -q && break; sleep $((k * 5)); done
+          fi
+          [ "${{ steps.v.outcome }}" = "success" ]
